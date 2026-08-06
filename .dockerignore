@@ -1,0 +1,15 @@
+# The orchestrator/migrate image builds with the REPO ROOT as context
+# (infra/docker-compose.yml). Keep the context lean and make sure secrets and
+# junk can never reach the daemon or a future broad COPY.
+.git
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+frontend/.next
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.tar.gz
+POLISH.md
+DOGFOOD_FINDINGS.md

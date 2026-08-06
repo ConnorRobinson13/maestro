@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Edit",
+      "Write",
+      "Grep",
+      "Glob",
+      "Bash(git *)",
+      "Bash(python3 *)",
+      "Bash(python *)",
+      "Bash(pytest *)",
+      "Bash(pip *)",
+      "Bash(pip3 *)",
+      "Bash(ruff *)",
+      "Bash(docker *)",
+      "Bash(docker compose *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(grep *)",
+      "Bash(curl http://localhost*)",
+      "Bash(gh *)",
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(node *)",
+      "Bash(uvicorn *)"
+    ]
+  },
+  "hooks": {
+    "SubagentStart": [
+      {
+        "matcher": "adapter-builder|agent-core|schema-keeper|test-writer|reviewer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd /home/connor/development/project_ironman && python3 -m memory.subagent_context",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

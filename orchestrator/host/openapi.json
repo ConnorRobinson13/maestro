@@ -1,0 +1,1232 @@
+{
+  "components": {
+    "schemas": {
+      "ConverseBody": {
+        "properties": {
+          "allow_invoke": {
+            "default": false,
+            "title": "Allow Invoke",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ConverseBody",
+        "type": "object"
+      },
+      "CreateModuleBody": {
+        "description": "POST /modules \u2014 onboard a Module (U-13a).\n\n`engine_workspace=None` means \"use the host's global env default\";\n`apply_zone` is validated here so a bad zone is a 422, not a DB enum error.",
+        "properties": {
+          "apply_zone": {
+            "default": "yellow",
+            "enum": [
+              "green",
+              "yellow",
+              "red"
+            ],
+            "title": "Apply Zone",
+            "type": "string"
+          },
+          "composer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composer Name"
+          },
+          "compute_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Config"
+          },
+          "engine": {
+            "default": "windmill",
+            "title": "Engine",
+            "type": "string"
+          },
+          "engine_workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Workspace"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "runnable_ref": {
+            "title": "Runnable Ref",
+            "type": "string"
+          },
+          "secret_handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Handle"
+          }
+        },
+        "required": [
+          "runnable_ref"
+        ],
+        "title": "CreateModuleBody",
+        "type": "object"
+      },
+      "GlobalContextBody": {
+        "description": "PUT /global-context \u2014 the whole authored blob, length-capped (U-20b).\n\nThe cap constant lives with the renderer that motivates it\n(prompts.GLOBAL_CONTEXT_MAX_CHARS: qwen num_ctx + per-call cost);\npydantic turns an oversized blob into a 422 before it can reach the db.",
+        "properties": {
+          "content": {
+            "maxLength": 4000,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "GlobalContextBody",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "PatchModuleBody": {
+        "description": "PATCH /modules/{id} \u2014 partial config update (U-13a; used by U-14/U-15/U-19).\n\nOnly fields the caller SENDS are updated (exclude_unset), so an explicit\n`\"engine_workspace\": null` clears the override back to the env default,\nwhile omitting it leaves the current value untouched.",
+        "properties": {
+          "apply_zone": {
+            "anyOf": [
+              {
+                "enum": [
+                  "green",
+                  "yellow",
+                  "red"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Zone"
+          },
+          "composer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composer Name"
+          },
+          "compute_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Config"
+          },
+          "engine_workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Workspace"
+          },
+          "secret_handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Handle"
+          }
+        },
+        "title": "PatchModuleBody",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Maestro Host",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/admin/reload": {
+      "post": {
+        "operationId": "reload_registry_admin_reload_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reload Registry"
+      }
+    },
+    "/costs": {
+      "get": {
+        "description": "Per-Module + fleet-total LLM spend, summed from event payloads.\n\nEvery ComputeProvider.complete() call is recorded on an event under\npayload['llm']; this SUMs those JSONB fields per Module (and totals the\nfleet). `?since=<ISO-8601>` optionally windows to recent spend. Open\nread surface, matching /modules and /costs' sibling cockpit reads.",
+        "operationId": "costs_costs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Costs"
+      }
+    },
+    "/dlq": {
+      "get": {
+        "operationId": "list_dlq_dlq_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Dlq"
+      }
+    },
+    "/dlq/{failure_id}/replay": {
+      "post": {
+        "description": "Reset a dead (or failed) row to pending so the drainer re-picks it.",
+        "operationId": "replay_dlq_dlq__failure_id__replay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "failure_id",
+            "required": true,
+            "schema": {
+              "title": "Failure Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay Dlq"
+      }
+    },
+    "/global-context": {
+      "get": {
+        "description": "The operator-authored fleet-wide context blob (open read, like the\nother cockpit reads). Agents read it per LLM call; this endpoint feeds\nthe settings editor.",
+        "operationId": "get_global_context_global_context_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Global Context"
+      },
+      "put": {
+        "description": "Replace the global context (whole-blob PUT \u2014 it IS one blob).\n\nThe length cap (422 past it, enforced by the body model) exists because\nthis text rides EVERY diagnose/propose/converse call: cost/latency on\nhosted providers and the local qwen num_ctx=8192 window.",
+        "operationId": "put_global_context_global_context_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlobalContextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Global Context"
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Liveness, loaded-agent count, and the database's schema version.\n\n`ok` is false whenever the schema guard finds the database out of step\nwith this build \u2014 a mismatch must not hide behind a green light.\n`schema.status` names which kind: ok / behind / ahead / drift /\nunavailable / unchecked. The version is re-read on a short TTL, not\nonly at startup, so drift that appears later still shows up here.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/metrics": {
+      "get": {
+        "description": "Prometheus text-format scrape. Always 200 (never 500 on a DB fault).",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Metrics"
+      }
+    },
+    "/module/failure": {
+      "post": {
+        "description": "Inbound failure webhook (DESIGN.md \u00a74.1 push-primary, Step 3.5 durable).\n\nAccepts Windmill's error-handler body, normalises it to a FailureEvent,\nresolves the owning Module's id BEST-EFFORT (so the drainer can serialize\nper Module), and ENQUEUES it to maestro.failure_queue. Returns 202\nimmediately \u2014 handling (Watch->Diagnose->Propose) happens off this path\nin the Drainer pool, and its outcome is delivered live via the WS\n`failure_handled` delta (this webhook no longer carries the diagnosis).\n\nUnrouted failures are still stored (module_id=None). A duplicate\n(engine, job_id) is durably present already, so it is still a 2xx.\n\nSecurity: protected by MAESTRO_WEBHOOK_SECRET (X-Maestro-Secret header).\nmodule_id from the body is an untrusted hint \u2014 it is validated against the\nlive registry before being stored (FIX D). job_id and runnable_ref are\ntruncated to 512 chars; error text is capped at 8 KB; the request body is\nrejected if it exceeds 256 KB (FIX B).",
+        "operationId": "module_failure_module_failure_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Module Failure"
+      }
+    },
+    "/modules": {
+      "get": {
+        "description": "Active Modules (default) or, with ?archived=true, the archived ones.\n\nArchived Modules never carry a live agent (the registry excludes them),\nso their agent_loaded is always False and status derives as offline.",
+        "operationId": "list_modules_modules_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Modules"
+      },
+      "post": {
+        "description": "Create a Module + register its agent live (no restart).\n\nThe runnable ref is validated against LIVE discovery for the requested\nworkspace (covers both scripts and flows) \u2014 a ref the engine doesn't\nhave is a 422 before anything is inserted.",
+        "operationId": "create_module_modules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateModuleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Module"
+      }
+    },
+    "/modules/{module_id}": {
+      "get": {
+        "operationId": "get_module_modules__module_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Module"
+      },
+      "patch": {
+        "description": "Partial config update (compute/governance/composer/secret/workspace).\n\nReloads the registry after the write so the change affects the agent's\nNEXT action (a new workspace/secret/compute builds a fresh agent).",
+        "operationId": "patch_module_modules__module_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchModuleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Module"
+      }
+    },
+    "/modules/{module_id}/archive": {
+      "post": {
+        "description": "Archive a Module: it leaves the fleet board and its operator agent\ngoes DORMANT (the registry reload drops it \u2014 no watching, no failure\nprocessing, no LLM cost). Events/proposals/memory/snapshots are\npreserved; reversible via /unarchive. Idempotent.",
+        "operationId": "archive_module_modules__module_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Module"
+      }
+    },
+    "/modules/{module_id}/converse": {
+      "post": {
+        "operationId": "converse_modules__module_id__converse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConverseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Converse"
+      }
+    },
+    "/modules/{module_id}/events": {
+      "get": {
+        "operationId": "list_module_events_modules__module_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Module Events"
+      }
+    },
+    "/modules/{module_id}/memory": {
+      "get": {
+        "description": "Per-Module memory read surface (U-14).\n\nNo `query` -> the most recent items; with `query` -> semantic search\n(degrading to full-text search when the embedding backend is down, so\nthe panel still works with Ollama offline). Isolation lives in the db\nhelpers: every one is scoped `WHERE module_id = %s`, so this can never\nsurface another Module's memory. Read-only by design \u2014 it does NOT\nbump recall stats; an operator browsing the panel must not distort the\nagent's own recall signal (`memory_touch_recall` stays agent-only).",
+        "operationId": "list_module_memory_modules__module_id__memory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Query"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Module Memory"
+      }
+    },
+    "/modules/{module_id}/proposals": {
+      "get": {
+        "operationId": "list_module_proposals_modules__module_id__proposals_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Module Proposals"
+      }
+    },
+    "/modules/{module_id}/unarchive": {
+      "post": {
+        "description": "Restore an archived Module: it returns to the board and its agent\nreloads live. Idempotent \u2014 unarchiving an active Module is a no-op.",
+        "operationId": "unarchive_module_modules__module_id__unarchive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unarchive Module"
+      }
+    },
+    "/proposals/{proposal_id}": {
+      "get": {
+        "operationId": "get_proposal_proposals__proposal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Proposal"
+      }
+    },
+    "/proposals/{proposal_id}/approve": {
+      "post": {
+        "description": "Approve a proposal -> Apply it. THE GATE (DESIGN.md \u00a75).\n\nThis is the ONLY host path that may trigger an engine write, and it does\nso by passing `approved=True` into the apply lifecycle. Nothing else in\nthe host applies with approval. Yellow is never auto-applied; only an\nexplicit human approve routes here.\n\nThe route holds no part of the lifecycle: `ApplyLifecycle.apply` owns\nthe whole round-trip (load, reconstruct, gate, write, record), so there\nis no status to stamp here and nothing to reconcile afterwards. What is\nleft is transport \u2014 map the result to HTTP and broadcast it.",
+        "operationId": "approve_proposal_proposals__proposal_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Proposal"
+      }
+    },
+    "/proposals/{proposal_id}/reject": {
+      "post": {
+        "description": "Reject a proposal \u2014 mark rejected, write NOTHING to the engine.\n\nGuard: only a still-open proposal can be rejected. Rejecting one that is\nalready applied/rejected/etc. is an invalid transition -> 409 (not a\nsilent no-op, not a 500).",
+        "operationId": "reject_proposal_proposals__proposal_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Proposal"
+      }
+    },
+    "/proposals/{proposal_id}/reopen": {
+      "post": {
+        "description": "Reopen a REJECTED proposal back to pending (U-15 undo-reject).\n\nDesign principle: nothing an agent proposes is ever destroyed \u2014 reject\nparks a proposal in a durable ledger, and this walks it back. Only the\nrejected->pending transition is valid; anything else is a 409. Writes\nNOTHING to the engine \u2014 a revived stale proposal still has to clear\nthe Apply gate, whose `base_version` anchor makes the engine refuse a\ndrifted write, so reopening can never smuggle in a stale write.",
+        "operationId": "reopen_proposal_proposals__proposal_id__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reopen Proposal"
+      }
+    },
+    "/proposals/{proposal_id}/rollback": {
+      "post": {
+        "description": "One-action rollback of an applied proposal (DESIGN.md \u00a76).\n\nThe reverse of `/approve`, and the same division of labour:\n`ApplyLifecycle.rollback` owns the whole round-trip (load, guard,\ndrift-check, restore, record) and this route is transport \u2014 it maps\nthe refusals to status codes and broadcasts the outcome.\n\n`force=True` (query-param) overrides the drift-detection conflict\nguard: use when you know a third-party change appeared after our Apply\nand you want to clobber it anyway. A forced rollback still snapshots\nthe current live state first so it is itself reversible. The lifecycle\nreturns status=\"conflict\" for a detected drift when force is absent;\ncallers should inspect the reason and confirm intent before retrying\nwith force. `force` is the most destructive primitive in the system:\nit is behind operator auth, and a `forced` audit event is recorded.\n\n`force=True` additionally requires `confirm=<proposal_id>` \u2014 an explicit\nconfirmation echo that must match this proposal's id exactly. This adds\nfriction against a mis-clicked or scripted `force=true` firing blind: the\ncaller must (re-)state which proposal they mean to clobber. `confirm` is\nignored when `force` is absent/false.",
+        "operationId": "rollback_proposal_proposals__proposal_id__rollback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Force",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirm"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rollback Proposal"
+      }
+    },
+    "/runnables": {
+      "get": {
+        "description": "List discoverable runnables in an engine workspace (onboarding, U-13b).",
+        "operationId": "list_runnables_runnables_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "engine",
+            "required": false,
+            "schema": {
+              "default": "windmill",
+              "title": "Engine",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runnables"
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Shut down OS daily at 1AM
+Requires=maestro-shutdown.service
+
+[Timer]
+OnCalendar=*-*-* 01:00:00
+# NOT Persistent: the box is off past 1AM by design, so a persistent catch-up
+# would fire the missed shutdown IMMEDIATELY on the next boot — powering the
+# machine off right after it starts. Missing a shutdown is fine; start and
+# backup are the timers worth catching up.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

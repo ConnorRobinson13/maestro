@@ -1,0 +1,10 @@
+[Unit]
+Description=Start Maestro stack daily at 9AM
+Requires=maestro-start.service
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

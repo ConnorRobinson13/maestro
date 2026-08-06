@@ -1,0 +1,226 @@
+# Maestro stack (U-22) — host + Postgres(pgvector) + Ollama + Windmill (+ ntfy).
+# Secrets are NEVER inlined here: every credential is a ${VAR}
+# resolved from infra/.env (gitignored — see .env.example / README.md), matching
+# the DESIGN.md §4.3 handle discipline.
+#
+# restart is "no" ON PURPOSE (U-23): the box shuts down at 1AM and a systemd
+# timer brings the stack up at 9AM — containers must not resurrect themselves
+# in between. See infra/systemd/.
+#
+# Migrations: the one-shot `migrate` service runs `python -m maestro.migrate`
+# on every `up`; the host only starts after it exits 0. Re-run = no-op, so an
+# up-to-date database just logs "nothing pending".
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: "no"
+    environment:
+      POSTGRES_DB: maestro
+      POSTGRES_USER: maestro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Legacy first-boot seed (app-domain tables + windmill DB). The maestro.*
+      # chain no longer depends on it — 000_bootstrap.sql + the runner build it
+      # from empty (U-21).
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      # Probe over TCP, not the unix socket: during a first-boot initdb the
+      # image runs a socket-only temp server that would answer pg_isready and
+      # flip us healthy before TCP is open — dependents would then get
+      # connection-refused. TCP stays closed until the real server is up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U maestro -d maestro"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # One-shot: apply pending infra/postgres/migrations/*.sql, then exit.
+  # Shares the host image (same build, deduped by compose via `image:`).
+  migrate:
+    build:
+      context: ..
+      dockerfile: orchestrator/Dockerfile
+    image: maestro-host
+    restart: "no"
+    command: ["python", "-m", "maestro.migrate"]
+    environment:
+      DATABASE_URL: postgresql://maestro:${POSTGRES_PASSWORD}@postgres:5432/maestro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  orchestrator:
+    # Build context is the REPO ROOT: the consolidated host imports across
+    # top-level packages (adapters, maestro, agents, memory). The Dockerfile
+    # lives under orchestrator/ but copies those sibling packages in.
+    build:
+      context: ..
+      dockerfile: orchestrator/Dockerfile
+    image: maestro-host
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://maestro:${POSTGRES_PASSWORD}@postgres:5432/maestro
+      # Engine (Windmill) connection. Token is resolved by HANDLE from the env
+      # (DESIGN.md §4.3) — a Module's secret_handle names the var holding it;
+      # WINDMILL_TOKEN is the dev fallback when a Module carries no handle.
+      WINDMILL_BASE_URL: http://windmill:8000
+      WINDMILL_WORKSPACE: ${WINDMILL_WORKSPACE:-ironman}
+      WINDMILL_TOKEN: ${WINDMILL_TOKEN:-}
+      # Compute (default-local Ollama; per-Module compute_config can override).
+      OLLAMA_BASE: http://ollama:11434
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      # Host auth (empty = auth disabled, dev mode — set both in .env for real
+      # deploys; see .env.example).
+      MAESTRO_WEBHOOK_SECRET: ${MAESTRO_WEBHOOK_SECRET:-}
+      MAESTRO_API_TOKEN: ${MAESTRO_API_TOKEN:-}
+      # Browser origins allowed to call the host (the cockpit dev server).
+      MAESTRO_CORS_ORIGINS: ${MAESTRO_CORS_ORIGINS:-http://localhost:3000}
+      # Startup schema guard: strict = refuse to boot against a database that
+      # is behind this build's migrations (warn = log only, off = skip).
+      MAESTRO_SCHEMA_GUARD: ${MAESTRO_SCHEMA_GUARD:-strict}
+      # Notifications (defaults hit the in-stack ntfy service; empty env in
+      # .env would override the code defaults, so default them HERE too).
+      NTFY_URL: ${NTFY_URL:-http://ntfy:80}
+      NTFY_TOPIC: ${NTFY_TOPIC:-maestro-approvals}
+      # Watch poll backstop cadence (push is primary; this reconciles).
+      WATCH_POLL_INTERVAL_S: ${WATCH_POLL_INTERVAL_S:-30}
+      # Concurrency + connections. Forwarded together because they are tuned
+      # together: each drainer worker holds a pooled connection for the length
+      # of its unit of work (see .env.example).
+      MAESTRO_DRAINER_WORKERS: ${MAESTRO_DRAINER_WORKERS:-6}
+      MAESTRO_DB_POOL_SIZE: ${MAESTRO_DB_POOL_SIZE:-10}
+    ports:
+      - "8002:8002"
+    healthcheck:
+      # python:3.12-slim ships no curl/wget — probe with stdlib.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  windmill:
+    image: ghcr.io/windmill-labs/windmill:latest
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://maestro:${POSTGRES_PASSWORD}@postgres:5432/windmill
+      BASE_URL: http://localhost:8000
+      WINDMILL_SERVER_BIND_ADDRESS: 0.0.0.0
+      NUM_WORKERS: 3
+      # Native workers can't execute python3 jobs (docs/U06_PROOF.md). Default
+      # stays native (light, sufficient for watching); flip to "false" for a
+      # session that must RUN python flows (e.g. the V1_ACCEPTANCE.md proof).
+      NATIVE_MODE: "${WINDMILL_NATIVE_MODE:-true}"
+      DISABLE_SERVER: "false"
+      METRICS_ADDR: "false"
+    ports:
+      - "8000:8000"
+    volumes:
+      - windmill_data:/tmp/windmill
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/version"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ntfy:
+    image: binwiederhier/ntfy
+    restart: "no"
+    command: serve
+    volumes:
+      - ntfy_data:/var/lib/ntfy
+    ports:
+      - "2586:80"
+    environment:
+      NTFY_BASE_URL: https://ntfy.crobinson.xyz
+      NTFY_BEHIND_PROXY: "true"
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: "no"
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      # The CLI hits the local API — fails until the server answers.
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Observability (U-24): Prometheus scrapes the host's /metrics; Grafana renders
+  # the pre-built dashboard. Both restart "no" (U-23 box-lifecycle discipline).
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: "no"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      orchestrator:
+        condition: service_started
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    restart: "no"
+    environment:
+      # Admin password comes from the env (never inlined); dev default is 'admin'.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Anonymous read so the cockpit/operator can view dashboards without login.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    # 3000 is taken (windmill BASE_URL) — publish Grafana on 3002.
+    ports:
+      - "3002:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      prometheus:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  windmill_data:
+  ollama_data:
+  ntfy_data:
+  prometheus_data:
+  grafana_data:

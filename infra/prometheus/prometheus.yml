@@ -1,0 +1,14 @@
+# Prometheus scrape config for the Maestro stack (U-24).
+# Scrapes the orchestrator host's /metrics endpoint (in-process HTTP request
+# counter + DB-sourced gauges: failure-queue depth, events, LLM cost/tokens).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: maestro-host
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["orchestrator:8002"]
+        labels:
+          service: maestro-host

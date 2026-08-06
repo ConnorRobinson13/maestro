@@ -1,0 +1,78 @@
+name: Bug report
+description: Something in Maestro is broken
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: whats-broken
+    attributes:
+      label: What's broken
+      description: A clear description of the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Onboard a runnable as a Module ...
+        2. Trigger a failure ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include any error output or relevant logs.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      description: Which part of Maestro?
+      options:
+        - "Not sure"
+        - "Agent host (orchestrator)"
+        - "Engine adapter (Windmill)"
+        - "Data / migrations"
+        - "Memory"
+        - "Cockpit (frontend)"
+        - "Infra / compose"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: v0.1.0 or a commit SHA
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Docker version, and (if relevant) Windmill version.
+      placeholder: Ubuntu 22.04, Docker 27, Windmill 1.x
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Config, logs, screenshots, etc.
+    validations:
+      required: false

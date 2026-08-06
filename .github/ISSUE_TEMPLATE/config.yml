@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Design & architecture
+    url: https://github.com/ConnorRobinson13/maestro/blob/main/DESIGN.md
+    about: Read the design doc before filing architectural proposals — it's the source of truth.
+  - name: Security vulnerability
+    url: https://github.com/ConnorRobinson13/maestro/blob/main/SECURITY.md
+    about: Report vulnerabilities privately, not as a public issue.

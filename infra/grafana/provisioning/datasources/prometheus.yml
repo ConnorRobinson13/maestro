@@ -1,0 +1,12 @@
+# Grafana datasource auto-provisioning (U-24). The dashboard references this
+# datasource by its fixed uid so the committed JSON resolves without manual setup.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: maestro-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

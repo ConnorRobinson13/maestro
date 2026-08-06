@@ -1,0 +1,10 @@
+[Unit]
+Description=Shut down the OS (nightly Maestro maintenance window)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl poweroff
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

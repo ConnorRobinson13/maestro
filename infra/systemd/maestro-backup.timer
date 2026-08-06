@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up Maestro Postgres daily at 00:30 (before the 1AM shutdown)
+Requires=maestro-backup.service
+
+[Timer]
+OnCalendar=*-*-* 00:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

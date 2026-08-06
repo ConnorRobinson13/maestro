@@ -1,0 +1,16 @@
+# Grafana dashboard auto-provisioning (U-24). Loads every dashboard JSON under
+# the mounted path on startup, so the Maestro dashboard is present with no
+# manual import.
+apiVersion: 1
+
+providers:
+  - name: Maestro
+    orgId: 1
+    folder: Maestro
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

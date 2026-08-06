@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build outputs
+dist/
+build/
+*.local
+
+# Docker
+.docker/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Claude session state (machine-local, never commit)
+.claude/session-state.local.md
+
+# Logs
+*.log
+logs/
+
+# Playwright
+/test-results/
+/playwright-report/
+/playwright/.cache/
+automations/u/admin/*.yaml
+
+# Data archives (local backups, not for VCS)
+infra/n8n_data.tar.gz
+infra/postgres_data.tar.gz
+
+# Machine-local Claude settings
+.claude/settings.local.json
+
+# pytest / ruff
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Local working notes (dogfood/idea scratchpads — never for VCS)
+COCKPIT_IDEAS.md
+DOGFOOD_FINDINGS.md
+POLISH.md

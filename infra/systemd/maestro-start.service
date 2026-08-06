@@ -1,0 +1,13 @@
+[Unit]
+Description=Start Maestro Docker Compose stack
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/maestro/infra
+ExecStart=/usr/bin/docker compose up -d
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest a new capability for Maestro
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What should this feature do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What problem does it solve? Who's it for?
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How do we know it's done?
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: false
+
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer(s) affected
+      multiple: true
+      options:
+        - "Agent host (orchestrator)"
+        - "Engine adapter"
+        - "Data / migrations"
+        - "Memory"
+        - "Cockpit (frontend)"
+        - "Infra / compose"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: design
+    attributes:
+      label: Design alignment
+      options:
+        - label: I've read DESIGN.md and this fits the engine-agnostic, agent-layer boundary.
+          required: false

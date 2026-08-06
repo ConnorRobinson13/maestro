@@ -1,0 +1,29 @@
+/* Base styles for the Maestro operator console — ported from the design's
+   <helmet> block. Imported by MaestroConsole.tsx. */
+
+@import url("https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap");
+
+.mc-root {
+  --mc-bg: #080809;
+}
+.mc-root ::selection { background: rgba(204, 41, 54, 0.3); }
+.mc-root *::-webkit-scrollbar { width: 10px; height: 10px; }
+.mc-root *::-webkit-scrollbar-thumb { background: #24242b; border-radius: 6px; border: 2px solid #080809; }
+.mc-root *::-webkit-scrollbar-track { background: transparent; }
+.mc-root input::placeholder,
+.mc-root textarea::placeholder { color: #58585e; }
+
+@keyframes mpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@keyframes mslide { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+
+/* Ambient backdrop — a faint Conway's Game of Life canvas (see Backdrop.tsx),
+   red with white newborn cells, behind all content. Fixed at z-index 0 (content
+   is lifted above it via `<main>` z-index 1); low opacity keeps the dark UI
+   readable. Reduced-motion is handled in the component (single static frame). */
+.mc-life {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.11;
+}

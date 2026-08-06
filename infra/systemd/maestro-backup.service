@@ -1,0 +1,15 @@
+[Unit]
+Description=Back up Maestro Postgres databases
+# After maestro-start too: a Persistent catch-up at boot must not fire before
+# the stack (and its postgres container) is up.
+After=docker.service maestro-start.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/maestro/infra
+ExecStart=/opt/maestro/infra/backup.sh
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target
