@@ -6,8 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/ConnorRobinson13/maestro)](https://github.com/ConnorRobinson13/maestro/releases)
 
-<!-- TODO before going public: drop a cockpit screenshot at docs/screenshot.png and uncomment the line below. -->
-<!-- ![The Maestro cockpit](docs/screenshot.png) -->
+![The Maestro cockpit](docs/screenshot.png)
 
 > **The product is the agent layer, not the engine.** Orchestration engines (Windmill first, then n8n / Temporal / …) are commodity dependencies that plug in behind an adapter — so Maestro stays engine-agnostic and the differentiated part is the part you own. See [`DESIGN.md`](./DESIGN.md) for the full architecture and rationale.
 
