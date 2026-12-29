@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same runnable path in different workspaces are told apart, and each
   workspace keeps its own poll position. When it is unclear which Module owns a
   failure, it is stored unrouted. (#4)
+- **Failures without a job id are all kept.** Every one after the first used to be
+  dropped as a duplicate. Needs migration `015`. (#5)
 
 ### Removed
 
