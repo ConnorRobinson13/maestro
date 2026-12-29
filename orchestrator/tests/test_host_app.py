@@ -4031,14 +4031,14 @@ class TestPatchComputeConfig:
 
     def test_patch_compute_config_switches_provider(self):
         client, _, registry, factory_calls = self._real_registry_app()
-        before = registry.get_by_module_id(7).compute
+        before = registry.get_by_module_id(7).model.compute
         new_cfg = {"provider": "anthropic", "strong_model": "claude-x"}
 
         r = client.patch("/modules/7", json={"compute_config": new_cfg})
 
         assert r.status_code == 200
         assert r.json()["compute"] == new_cfg
-        after = registry.get_by_module_id(7).compute
+        after = registry.get_by_module_id(7).model.compute
         assert after is not before
         assert after.built_from == new_cfg
         assert factory_calls[-1] == new_cfg
@@ -4056,7 +4056,7 @@ class TestPatchComputeConfig:
 
         r = client.post("/modules/7/converse", json={"message": "status?"})
         assert r.status_code == 200
-        compute = registry.get_by_module_id(7).compute
+        compute = registry.get_by_module_id(7).model.compute
         # The SET of tiers, not a positional list: the override must hold for
         # every call converse makes, however many that turns out to be.
         assert {c["tier"] for c in compute.calls} == {Tier.STRONG}
@@ -4068,7 +4068,7 @@ class TestPatchComputeConfig:
         r = client.patch("/modules/7", json={"composer_name": "Holst"})
         assert r.status_code == 200
         assert factory_calls[-1] is None  # row's compute_config untouched
-        assert registry.get_by_module_id(7).compute.built_from is None
+        assert registry.get_by_module_id(7).model.compute.built_from is None
 
 
 class TestGlobalContext:
