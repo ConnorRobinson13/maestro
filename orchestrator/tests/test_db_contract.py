@@ -172,6 +172,22 @@ def every_way_an_apply_can_stop_is_storable(db, new_name):
         assert row["reviewed_at"] is not None, "the human decision is still on record"
 
 
+def a_status_moves_only_from_where_the_caller_expects(db, new_name):
+    pid = _a_proposal(db, new_name)
+    db.update_proposal_status(pid, "applied", applied_version="v2")
+
+    assert not db.update_proposal_status(pid, "rejected", expected={"pending", "approved"})
+    row = db.get_proposal(pid)
+    assert row["status"] == "applied" and row["reviewed_at"] is None
+
+    assert db.update_proposal_status(pid, "rolled_back", expected={"applied"})
+    assert db.get_proposal(pid)["applied_version"] == "v2"
+
+
+def moving_a_proposal_that_does_not_exist_is_false(db, new_name):
+    assert not db.update_proposal_status(-1, "rejected")
+
+
 def an_unknown_proposal_status_is_refused(db, new_name):
     pid = _a_proposal(db, new_name)
 
@@ -210,6 +226,8 @@ CONTRACT = [
     applying_stamps_the_version_alongside_the_status,
     a_terminal_status_with_no_stamp_touches_no_timestamp,
     every_way_an_apply_can_stop_is_storable,
+    a_status_moves_only_from_where_the_caller_expects,
+    moving_a_proposal_that_does_not_exist_is_false,
     an_unknown_proposal_status_is_refused,
     llm_telemetry_stays_off_the_operator_timeline,
 ]

@@ -425,15 +425,15 @@ class FakeDb:
     #: the contract asserts a stamp is present or cleared, never its value.
     _STAMPED_AT = "2026-07-19T00:00:00+00:00"
 
-    def update_proposal_status(self, proposal_id, status, *, applied_version=None,
-                               session=None):
+    def update_proposal_status(self, proposal_id, status, *, expected=None,
+                               applied_version=None, session=None):
         if status not in PROPOSAL_STATUSES:
             raise ValueError(f"unknown proposal status {status!r}")
         self.update_proposal_calls.append({"proposal_id": proposal_id, "status": status,
                                            "applied_version": applied_version})
         row = self._proposals.get(proposal_id)
-        if row is None:
-            return
+        if row is None or (expected is not None and row["status"] not in expected):
+            return False
         row["status"] = status
         if status in ("approved", "rejected"):
             row["reviewed_at"] = self._STAMPED_AT
@@ -443,6 +443,7 @@ class FakeDb:
                 row["applied_version"] = applied_version
         elif status == "pending":
             row["reviewed_at"] = None
+        return True
 
     def append_event(self, *, module_id, kind, payload=None, summary=None, session=None):
         self._event_counter += 1

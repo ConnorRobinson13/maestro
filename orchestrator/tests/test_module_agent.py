@@ -353,14 +353,16 @@ class FakeDb:
         return row
 
     def update_proposal_status(self, proposal_id: int, status: str, *,
+                               expected=None,
                                applied_version: str | None = None,
-                               session: FakeSession | None = None) -> None:
+                               session: FakeSession | None = None) -> bool:
         if status not in PROPOSAL_STATUSES:
             raise ValueError(f"unknown proposal status {status!r}")
         self.calls.append({"method": "update_proposal_status",
                            "proposal_id": proposal_id, "status": status,
                            "applied_version": applied_version,
-                           "txn_id": _txn_id(session)})
+                           "expected": expected, "txn_id": _txn_id(session)})
+        return True
 
     def get_proposal(self, proposal_id: int) -> dict | None:
         self.calls.append({"method": "get_proposal", "proposal_id": proposal_id})
@@ -2358,7 +2360,7 @@ class TestArtifactFromRowDrivesTheGate:
     same effective zone as at Propose time.
 
     Field-by-field reconstruction (and the unclassified default it carries) is
-    covered in test_apply_lifecycle.py, where the artifact lives; what matters
+    covered in test_proposal_lifecycle.py, where the artifact lives; what matters
     HERE is that a restart cannot quietly widen what the agent's gate allows.
     """
 
@@ -3168,8 +3170,9 @@ class CrashingStatusDb(FakeDb):
         self._crash_on_first_applied_stamp = True
 
     def update_proposal_status(self, proposal_id: int, status: str, *,
+                               expected=None,
                                applied_version: str | None = None,
-                               session: FakeSession | None = None) -> None:
+                               session: FakeSession | None = None) -> bool:
         if status not in PROPOSAL_STATUSES:
             raise ValueError(f"unknown proposal status {status!r}")
         self.calls.append({"method": "update_proposal_status",
@@ -3184,6 +3187,7 @@ class CrashingStatusDb(FakeDb):
         self._status = status
         if status == "applied" and applied_version is not None:
             self._applied_version = applied_version
+        return True
 
     def get_proposal(self, proposal_id: int) -> dict | None:
         self.calls.append({"method": "get_proposal", "proposal_id": proposal_id})

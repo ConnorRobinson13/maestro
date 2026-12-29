@@ -997,7 +997,7 @@
     },
     "/proposals/{proposal_id}/approve": {
       "post": {
-        "description": "Approve a proposal -> Apply it. THE GATE (DESIGN.md \u00a75).\n\nThis is the ONLY host path that may trigger an engine write, and it does\nso by passing `approved=True` into the apply lifecycle. Nothing else in\nthe host applies with approval. Yellow is never auto-applied; only an\nexplicit human approve routes here.\n\nThe route holds no part of the lifecycle: `ApplyLifecycle.apply` owns\nthe whole round-trip (load, reconstruct, gate, write, record), so there\nis no status to stamp here and nothing to reconcile afterwards. What is\nleft is transport \u2014 map the result to HTTP and broadcast it.",
+        "description": "Approve a proposal -> Apply it. THE GATE (DESIGN.md \u00a75).\n\nThis is the ONLY host path that may trigger an engine write, and it does\nso by passing `approved=True` into the apply lifecycle. Nothing else in\nthe host applies with approval. Yellow is never auto-applied; only an\nexplicit human approve routes here.\n\nLike the three routes below it holds no part of the lifecycle:\n`ProposalLifecycle` owns that, and `_proposal_refused` above turns its\nrefusals into HTTP. What is left is to broadcast the result.",
         "operationId": "approve_proposal_proposals__proposal_id__approve_post",
         "parameters": [
           {
@@ -1035,7 +1035,7 @@
     },
     "/proposals/{proposal_id}/reject": {
       "post": {
-        "description": "Reject a proposal \u2014 mark rejected, write NOTHING to the engine.\n\nGuard: only a still-open proposal can be rejected. Rejecting one that is\nalready applied/rejected/etc. is an invalid transition -> 409 (not a\nsilent no-op, not a 500).",
+        "description": "Reject an open proposal. Writes nothing to the engine.",
         "operationId": "reject_proposal_proposals__proposal_id__reject_post",
         "parameters": [
           {
@@ -1073,7 +1073,7 @@
     },
     "/proposals/{proposal_id}/reopen": {
       "post": {
-        "description": "Reopen a REJECTED proposal back to pending (U-15 undo-reject).\n\nDesign principle: nothing an agent proposes is ever destroyed \u2014 reject\nparks a proposal in a durable ledger, and this walks it back. Only the\nrejected->pending transition is valid; anything else is a 409. Writes\nNOTHING to the engine \u2014 a revived stale proposal still has to clear\nthe Apply gate, whose `base_version` anchor makes the engine refuse a\ndrifted write, so reopening can never smuggle in a stale write.",
+        "description": "Take a rejection back (U-15). Writes nothing to the engine.",
         "operationId": "reopen_proposal_proposals__proposal_id__reopen_post",
         "parameters": [
           {
@@ -1111,7 +1111,7 @@
     },
     "/proposals/{proposal_id}/rollback": {
       "post": {
-        "description": "One-action rollback of an applied proposal (DESIGN.md \u00a76).\n\nThe reverse of `/approve`, and the same division of labour:\n`ApplyLifecycle.rollback` owns the whole round-trip (load, guard,\ndrift-check, restore, record) and this route is transport \u2014 it maps\nthe refusals to status codes and broadcasts the outcome.\n\n`force=True` (query-param) overrides the drift-detection conflict\nguard: use when you know a third-party change appeared after our Apply\nand you want to clobber it anyway. A forced rollback still snapshots\nthe current live state first so it is itself reversible. The lifecycle\nreturns status=\"conflict\" for a detected drift when force is absent;\ncallers should inspect the reason and confirm intent before retrying\nwith force. `force` is the most destructive primitive in the system:\nit is behind operator auth, and a `forced` audit event is recorded.\n\n`force=True` additionally requires `confirm=<proposal_id>` \u2014 an explicit\nconfirmation echo that must match this proposal's id exactly. This adds\nfriction against a mis-clicked or scripted `force=true` firing blind: the\ncaller must (re-)state which proposal they mean to clobber. `confirm` is\nignored when `force` is absent/false.",
+        "description": "One-action rollback of an applied proposal (DESIGN.md \u00a76).\n\n`force=True` (query-param) overrides the drift-detection conflict\nguard: use when you know a third-party change appeared after our Apply\nand you want to clobber it anyway. A forced rollback still snapshots\nthe current live state first so it is itself reversible. The lifecycle\nreturns status=\"conflict\" for a detected drift when force is absent;\ncallers should inspect the reason and confirm intent before retrying\nwith force. `force` is the most destructive primitive in the system:\nit is behind operator auth, and a `forced` audit event is recorded.\n\n`force=True` additionally requires `confirm=<proposal_id>` \u2014 an explicit\nconfirmation echo that must match this proposal's id exactly. This adds\nfriction against a mis-clicked or scripted `force=true` firing blind: the\ncaller must (re-)state which proposal they mean to clobber. `confirm` is\nignored when `force` is absent/false.",
         "operationId": "rollback_proposal_proposals__proposal_id__rollback_post",
         "parameters": [
           {

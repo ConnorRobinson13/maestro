@@ -9,7 +9,7 @@ This is the single runner that replaces both legacy entrypoints
   * exposes the read + approval HTTP/WS contract the frontend consumes (§7);
   * enforces the governance gate at the approval boundary — the ONLY way a write
     reaches an engine is an explicit approve or rollback, and both hand off to
-    `core.apply.ApplyLifecycle` (the single owner of both write verbs: it
+    `core.proposals.ProposalLifecycle` (the single owner of both write verbs: it
     loads, reconstructs, gates, writes and records; the routes map its outcome
     to HTTP and broadcast, and hold no part of the lifecycle themselves).
 
@@ -75,7 +75,7 @@ if str(_REPO) not in sys.path:
 from maestro import schema_guard  # noqa: E402
 from maestro.db.failure_queue import NotReplayable  # noqa: E402
 from orchestrator.agents.prompts import GLOBAL_CONTEXT_MAX_CHARS  # noqa: E402
-from orchestrator.core import apply as apply_lifecycle  # noqa: E402
+from orchestrator.core import proposals as proposal_lifecycle  # noqa: E402
 
 from . import metrics as metrics_mod  # noqa: E402
 from . import normalize, serialize  # noqa: E402
@@ -223,9 +223,9 @@ def create_app(deps: HostDeps) -> FastAPI:
             return await deps.run_db(fn, *args, **kwargs)
         return await asyncio.to_thread(lambda: fn(*args, **kwargs))
 
-    # The apply lifecycle (#136) — the single owner of "proposal id + approval
-    # -> outcome". Built once per app over the same db offload the routes use.
-    _apply_lifecycle = apply_lifecycle.ApplyLifecycle(
+    # The single owner of every decision about a proposal. Built once per app: it
+    # knows which proposals are being worked on.
+    _proposals = proposal_lifecycle.ProposalLifecycle(
         db=deps.db, registry=deps.registry, run_db=_db,
     )
 
@@ -320,6 +320,19 @@ def create_app(deps: HostDeps) -> FastAPI:
             # (ExceptionMiddleware is inner), so this only sees genuine crashes.
             log.exception("[host] unhandled exception -> 500 (CORS-safe)")
             return JSONResponse({"detail": "internal server error"}, status_code=500)
+
+    # A refused proposal action, as HTTP. 409 unless the caller sent something
+    # wrong: the request was fine, the proposal's state does not allow it.
+    _refusal_status = {
+        proposal_lifecycle.ProposalNotFound: 404,
+        proposal_lifecycle.RollbackNotConfirmed: 400,
+    }
+
+    @app.exception_handler(proposal_lifecycle.ProposalRefused)
+    async def _proposal_refused(_request: Request, exc: proposal_lifecycle.ProposalRefused):
+        return JSONResponse(
+            {"detail": str(exc)}, status_code=_refusal_status.get(type(exc), 409)
+        )
 
     # HTTP request counter (U-24). Added AFTER the CORS-safe wrapper so it is the
     # outer of the two: it observes even the converted 500, and never itself
@@ -696,19 +709,11 @@ def create_app(deps: HostDeps) -> FastAPI:
         the host applies with approval. Yellow is never auto-applied; only an
         explicit human approve routes here.
 
-        The route holds no part of the lifecycle: `ApplyLifecycle.apply` owns
-        the whole round-trip (load, reconstruct, gate, write, record), so there
-        is no status to stamp here and nothing to reconcile afterwards. What is
-        left is transport — map the result to HTTP and broadcast it.
+        Like the three routes below it holds no part of the lifecycle:
+        `ProposalLifecycle` owns that, and `_proposal_refused` above turns its
+        refusals into HTTP. What is left is to broadcast the result.
         """
-        try:
-            outcome = await _apply_lifecycle.apply(proposal_id, approved=True)
-        except apply_lifecycle.ProposalNotFound as e:
-            raise HTTPException(status_code=404, detail=str(e)) from e
-        except apply_lifecycle.ApplyRefused as e:
-            # Already decided, or no live agent — the Apply never ran.
-            raise HTTPException(status_code=409, detail=str(e)) from e
-
+        outcome = await _proposals.apply(proposal_id, approved=True)
         out = serialize.apply_outcome_out(outcome)
         deps.hub.broadcast({"type": "proposal_applied", "data": out})
         # Reflect the real outcome to the caller (HTTP 200 with the true status;
@@ -720,22 +725,8 @@ def create_app(deps: HostDeps) -> FastAPI:
         proposal_id: int,
         _auth: None = Depends(_operator_auth),  # operator-gated state transition
     ):
-        """Reject a proposal — mark rejected, write NOTHING to the engine.
-
-        Guard: only a still-open proposal can be rejected. Rejecting one that is
-        already applied/rejected/etc. is an invalid transition -> 409 (not a
-        silent no-op, not a 500).
-        """
-        row = await _db(deps.db.get_proposal, proposal_id)
-        if row is None:
-            raise HTTPException(status_code=404, detail="proposal not found")
-        current = row.get("status")
-        if current not in ("pending", "approved"):
-            raise HTTPException(
-                status_code=409,
-                detail=f"proposal is {current} — only pending/approved can be rejected",
-            )
-        await _db(deps.db.update_proposal_status, proposal_id, "rejected")
+        """Reject an open proposal. Writes nothing to the engine."""
+        await _proposals.reject(proposal_id)
         deps.hub.broadcast({"type": "proposal_rejected", "data": {"proposal_id": proposal_id}})
         return {"proposal_id": proposal_id, "status": "rejected"}
 
@@ -744,25 +735,8 @@ def create_app(deps: HostDeps) -> FastAPI:
         proposal_id: int,
         _auth: None = Depends(_operator_auth),  # operator-gated state transition
     ):
-        """Reopen a REJECTED proposal back to pending (U-15 undo-reject).
-
-        Design principle: nothing an agent proposes is ever destroyed — reject
-        parks a proposal in a durable ledger, and this walks it back. Only the
-        rejected->pending transition is valid; anything else is a 409. Writes
-        NOTHING to the engine — a revived stale proposal still has to clear
-        the Apply gate, whose `base_version` anchor makes the engine refuse a
-        drifted write, so reopening can never smuggle in a stale write.
-        """
-        row = await _db(deps.db.get_proposal, proposal_id)
-        if row is None:
-            raise HTTPException(status_code=404, detail="proposal not found")
-        current = row.get("status")
-        if current != "rejected":
-            raise HTTPException(
-                status_code=409,
-                detail=f"proposal is {current} — only a rejected proposal can be reopened",
-            )
-        await _db(deps.db.update_proposal_status, proposal_id, "pending")
+        """Take a rejection back (U-15). Writes nothing to the engine."""
+        await _proposals.reopen(proposal_id)
         deps.hub.broadcast({"type": "proposal_reopened", "data": {"proposal_id": proposal_id}})
         return {"proposal_id": proposal_id, "status": "pending"}
 
@@ -774,11 +748,6 @@ def create_app(deps: HostDeps) -> FastAPI:
         _auth: None = Depends(_operator_auth),  # engine-write endpoint — operator-gated
     ):
         """One-action rollback of an applied proposal (DESIGN.md §6).
-
-        The reverse of `/approve`, and the same division of labour:
-        `ApplyLifecycle.rollback` owns the whole round-trip (load, guard,
-        drift-check, restore, record) and this route is transport — it maps
-        the refusals to status codes and broadcasts the outcome.
 
         `force=True` (query-param) overrides the drift-detection conflict
         guard: use when you know a third-party change appeared after our Apply
@@ -795,20 +764,7 @@ def create_app(deps: HostDeps) -> FastAPI:
         caller must (re-)state which proposal they mean to clobber. `confirm` is
         ignored when `force` is absent/false.
         """
-        try:
-            outcome = await _apply_lifecycle.rollback(
-                proposal_id, force=force, confirm=confirm
-            )
-        except apply_lifecycle.ProposalNotFound as e:
-            raise HTTPException(status_code=404, detail=str(e)) from e
-        except apply_lifecycle.RollbackNotConfirmed as e:
-            # Malformed intent, not an invalid state — the caller can fix it
-            # by re-sending with the echo.
-            raise HTTPException(status_code=400, detail=str(e)) from e
-        except apply_lifecycle.ApplyRefused as e:
-            # Never applied, or no live agent — the rollback never ran.
-            raise HTTPException(status_code=409, detail=str(e)) from e
-
+        outcome = await _proposals.rollback(proposal_id, force=force, confirm=confirm)
         out = serialize.apply_outcome_out(outcome)
         if outcome.status == "conflict":
             return JSONResponse(status_code=409, content=out)

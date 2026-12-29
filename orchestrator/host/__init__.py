@@ -12,7 +12,7 @@ This package folds the two legacy runners (`orchestrator/main.py` +
   * exposes the clean read/approval HTTP contract the frontend consumes (§7);
   * enforces the governance gate at the approval boundary: nothing writes to an
     engine unless an explicit approval routes through
-    `core.apply.ApplyLifecycle.apply(..., approved=True)`.
+    `core.proposals.ProposalLifecycle.apply(..., approved=True)`.
 
 Everything is dependency-injected (registry/loader, normalisation, route
 handlers) so the host is unit-testable with a fake adapter/db/compute — no
