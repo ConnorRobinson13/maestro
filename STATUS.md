@@ -31,10 +31,8 @@ the loop can't close it unattended. Everything it depends on is already shipped.
 jobs, so a flow that must actually *run* needs worker tags fixed first. `docs/V1_ACCEPTANCE.md` §0.4 is
 the preflight that catches this before it strands the session.
 
-**Two decisions**, each waiting on Connor:
+**One decision** waiting on Connor:
 
-- Flows can be onboarded, but the Windmill adapter only reads scripts
-  ([#28](https://github.com/ConnorRobinson13/maestro/issues/28)).
 - The chat's Allow invoke switch does nothing
   ([#29](https://github.com/ConnorRobinson13/maestro/issues/29)).
 
@@ -51,7 +49,7 @@ the preflight that catches this before it strands the session.
   model live in [`docs/adr/0001-fence-all-module-derived-prompt-context.md`](./docs/adr/0001-fence-all-module-derived-prompt-context.md).
 - **Frontend** is a greenfield redesign owned by Connor, separate from core.
 - **Deferred to post-v1** (see `ROADMAP.md`'s Phase F list): channels (ntfy/Slack), n8n and Temporal
-  adapters, Vault/AWS secrets backends, additional Windmill *instances*.
+  adapters, Windmill flows (onboarding offers scripts only), Vault/AWS secrets backends, additional Windmill *instances*.
 
 ## Accepted residuals
 

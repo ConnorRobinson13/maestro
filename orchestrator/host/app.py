@@ -770,7 +770,7 @@ def create_app(deps: HostDeps) -> FastAPI:
         """Create a Module + register its agent live (no restart).
 
         The runnable ref is validated against LIVE discovery for the requested
-        workspace (covers both scripts and flows) — a ref the engine doesn't
+        workspace — a ref the engine doesn't
         have is a 422 before anything is inserted.
         """
         return await _summary(await _fleet.create(**body.model_dump()))

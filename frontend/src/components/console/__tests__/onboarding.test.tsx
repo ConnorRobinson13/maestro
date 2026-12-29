@@ -147,7 +147,7 @@ describe("onboarding runnable discovery", () => {
 
     // team-a's runnables, offered for team-b, would onboard the wrong thing.
     expect(screen.queryByText("u/team/charge_report")).not.toBeInTheDocument();
-    expect(screen.getByText("Browse a workspace to list its scripts and flows.")).toBeInTheDocument();
+    expect(screen.getByText("Browse a workspace to list its scripts.")).toBeInTheDocument();
   });
 });
 
@@ -231,7 +231,7 @@ describe("onboarding review fixes", () => {
     // Edit the workspace WITHOUT re-browsing — stale list + selection must go.
     fireEvent.change(screen.getByLabelText("Engine workspace"), { target: { value: "team-b" } });
     expect(screen.queryByText("u/team/charge_report")).not.toBeInTheDocument();
-    expect(screen.getByText("Browse a workspace to list its scripts and flows.")).toBeInTheDocument();
+    expect(screen.getByText("Browse a workspace to list its scripts.")).toBeInTheDocument();
     expect(screen.getByText("Create module").closest("button")).toBeDisabled();
   });
 

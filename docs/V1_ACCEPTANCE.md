@@ -49,17 +49,17 @@ at the repo root · **Verify** = what must be true before ticking the box.
   ```
   Then in Windmill create and run a trivial python script (`def main(): return "ok"`).
   **Verify:** the trivial python run is green (execution works), AND the host can read the
-  source of the flow you'll onboard in §1 (a Module without source reads can only produce
+  source of the script you'll onboard in §1 (a Module without source reads can only produce
   unassessable red proposals). **Do not proceed until both hold** — this is the one preflight
   whose failure strands every later step.
   **Evidence:** green trivial run → `docs/evidence/v1/03-python-exec.png`
 
 ---
 
-## 1 · Onboard a real Windmill flow via the cockpit
+## 1 · Onboard a real Windmill script via the cockpit
 
-- [ ] **1.1** In Windmill (http://localhost:8000), pick or create a small, real Python flow the
-  agent can plausibly fix — a step with a `transform`/parse function is ideal. Note its path
+- [ ] **1.1** In Windmill (http://localhost:8000), pick or create a small, real Python script the
+  agent can plausibly fix — one with a `transform`/parse function is ideal. Note its path
   (e.g. `u/connor/payment_report`). Run it once.
   **Verify:** it succeeds — the baseline is green.
   **Evidence:** Windmill run screenshot → `docs/evidence/v1/10-baseline-run.png`

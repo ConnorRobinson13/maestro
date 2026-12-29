@@ -503,38 +503,19 @@ async def test_watch_capability_follows_poll_failures():
     assert PollOnlyAdapter().supports(Capability.WATCH)
 
 
-# --------------------------------------------------------------------------- #
-# list_runnables (Discovery / onboarding)
-# --------------------------------------------------------------------------- #
-async def test_list_runnables_merges_scripts_and_flows():
+@pytest.mark.asyncio
+async def test_list_runnables_offers_scripts_and_never_asks_for_flows():
+    """A flow could be onboarded but never read, so it is not offered (#28)."""
+    asked = []
+
     def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.path.endswith("/scripts/list"):
-            return httpx.Response(
-                200,
-                json=[{"path": "f/demo/hello", "summary": "h", "hash": "1", "language": "python3"}],
-            )
-        if req.url.path.endswith("/flows/list"):
-            return httpx.Response(200, json=[{"path": "f/demo/pipe", "summary": "p"}])
-        return httpx.Response(404)
+        asked.append(req.url.path.rsplit("/", 2)[-2:])
+        return httpx.Response(200, json=[{"path": "f/demo/hello", "summary": "hi"}])
 
     adapter = make_adapter(handler)
     runnables = await adapter.list_runnables()
-    kinds = {r.ref: r.kind for r in runnables}
-    assert kinds == {"f/demo/hello": "script", "f/demo/pipe": "flow"}
-    await adapter.aclose()
-
-
-async def test_list_runnables_survives_missing_flows_endpoint():
-    """Flows endpoint failing must not break script discovery."""
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.path.endswith("/scripts/list"):
-            return httpx.Response(200, json=[{"path": "f/demo/hello"}])
-        return httpx.Response(404, json={"error": "no flows"})
-
-    adapter = make_adapter(handler)
-    runnables = await adapter.list_runnables()
-    assert [r.ref for r in runnables] == ["f/demo/hello"]
+    assert [(r.ref, r.kind) for r in runnables] == [("f/demo/hello", "script")]
+    assert asked == [["scripts", "list"]]
     await adapter.aclose()
 
 

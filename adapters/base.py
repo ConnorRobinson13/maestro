@@ -413,10 +413,10 @@ class EngineAdapter(ABC):  # noqa: B024 — capability-based degradation: method
 
     # -- Discovery (onboarding, not a verb) ---------------------------------- #
     async def list_runnables(self) -> list[Runnable]:
-        """List *all* runnables the engine exposes, for onboarding (§4.1).
+        """List the runnables this adapter can operate, for onboarding (§4.1).
 
         Discovery is automatic; Module-ification is opt-in. The runtime shows
-        everything; the user picks which become Modules. Default raises
+        all of these; the user picks which become Modules. Default raises
         `NotSupported` (onboarding then falls back to manual ref entry).
         """
         raise NotSupported(Capability.DISCOVER, self.engine_name)

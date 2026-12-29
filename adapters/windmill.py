@@ -411,46 +411,24 @@ class WindmillAdapter(EngineAdapter):
     # Discovery — list_runnables
     # ----------------------------------------------------------------------- #
     async def list_runnables(self) -> list[Runnable]:
-        """List all scripts and flows the workspace exposes (onboarding).
+        """List the scripts the workspace exposes (onboarding).
 
+        Not its flows. Everything else here reads and writes scripts, so a
+        flow's agent would be told that its runnable does not exist (#28).
         Discovery only; Module-ification stays opt-in (§4.1).
         """
-        runnables: list[Runnable] = []
-
         scripts = (
             await self._get(
                 "/scripts/list", params={"per_page": self._cfg.page_size}
             )
         ).json()
-        for s in scripts:
-            runnables.append(
-                Runnable(
-                    ref=s.get("path", ""),
-                    kind="script",
-                    name=s.get("path", ""),
-                    summary=s.get("summary", ""),
-                    engine_meta={"hash": s.get("hash"), "language": s.get("language")},
-                )
+        return [
+            Runnable(
+                ref=s.get("path", ""),
+                kind="script",
+                name=s.get("path", ""),
+                summary=s.get("summary", ""),
+                engine_meta={"hash": s.get("hash"), "language": s.get("language")},
             )
-
-        # Flows are best-effort; an engine/version without the endpoint should
-        # not break script discovery.
-        try:
-            flows = (
-                await self._get(
-                    "/flows/list", params={"per_page": self._cfg.page_size}
-                )
-            ).json()
-            for f in flows:
-                runnables.append(
-                    Runnable(
-                        ref=f.get("path", ""),
-                        kind="flow",
-                        name=f.get("path", ""),
-                        summary=f.get("summary", ""),
-                    )
-                )
-        except httpx.HTTPStatusError:
-            pass
-
-        return runnables
+            for s in scripts
+        ]

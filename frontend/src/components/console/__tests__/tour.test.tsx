@@ -47,7 +47,7 @@ describe("first-run tour", () => {
 
   it("Next walks through every step and Done closes + marks seen", async () => {
     await renderFirstRun();
-    for (const title of ["Your fleet", "Filter the fleet", "Onboard flows", "Settings"]) {
+    for (const title of ["Your fleet", "Filter the fleet", "Onboard scripts", "Settings"]) {
       fireEvent.click(screen.getByText("Next"));
       expect(screen.getByText(title)).toBeInTheDocument();
     }
