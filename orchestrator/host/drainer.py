@@ -26,7 +26,6 @@ with `asyncio.to_thread` exactly like the rest of the host.
 from __future__ import annotations
 
 import asyncio
-import datetime
 import logging
 import os
 import pathlib
@@ -61,11 +60,6 @@ _SECRET_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
-
-
-def _backoff_seconds(attempts: int, *, base: float = 30.0) -> float:
-    """Exponential backoff: base * 2**attempts seconds before the next attempt."""
-    return base * (2 ** attempts)
 
 
 def _error_summary(exc: Exception) -> str:
@@ -208,8 +202,7 @@ class Drainer:
 
         # Success — including the unrouted case (result is None): the failure is
         # durably recorded and there is nothing to do, so mark it handled.
-        # FIX F: use the new bool return — False means the row was concurrently
-        # reclaimed/replayed; log at debug and skip broadcast (don't error).
+        # False means the row was reclaimed or replayed meanwhile: nothing to report.
         handled = await self._run_db(self._db.mark_handled, row_id)
         if handled is False:
             log.debug("[drainer] mark_handled row %s was already reclaimed — skipping", row_id)
@@ -223,48 +216,21 @@ class Drainer:
                 self._hub.broadcast({"type": "failure_handled", "data": out})
 
     async def _handle_failure(self, row: dict, exc: Exception) -> None:
-        """Route a processing exception to reschedule (retry) or dead-letter."""
-        row_id = row["id"]
-        attempts = (row.get("attempts") or 0) + 1
-        last_error = _error_summary(exc)
+        """Report a failed attempt. The queue decides between retry and dead."""
+        stored = await self._run_db(
+            self._db.record_failed_attempt,
+            row["id"],
+            error=_error_summary(exc),
+            max_attempts=self._max_attempts,
+        )
+        if stored is None:
+            log.debug("[drainer] row %s was already reclaimed — skipping", row["id"])
+            return
         log.warning(
             "[drainer] row %s failed (attempt %d/%d): %s",
-            row_id, attempts, self._max_attempts, type(exc).__name__,
+            row["id"], stored["attempts"], self._max_attempts, type(exc).__name__,
         )
-        if attempts >= self._max_attempts:
-            # FIX F: bool return from mark_dead — False = already reclaimed; log + skip.
-            dead = await self._run_db(
-                self._db.mark_dead, row_id, attempts=attempts, last_error=last_error
-            )
-            if dead is False:
-                log.debug("[drainer] mark_dead row %s was already reclaimed — skipping", row_id)
-                return
-            # FIX F: route dead-letter broadcast through serialize.failure_row
-            # so the WS shape matches GET /dlq exactly (no drift between the two
-            # surfaces). Merge the in-memory row with the updated fields.
-            dlq_row = {
-                **row,
-                "status": "dead",
-                "attempts": attempts,
-                "last_error": last_error,
-            }
+        if stored["status"] == "dead":
             self._hub.broadcast(
-                {"type": "failure_dead_lettered", "data": serialize.failure_row(dlq_row)}
-            )
-            return
-
-        next_attempt_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
-            seconds=_backoff_seconds(attempts)
-        )
-        # FIX F: bool return from reschedule_failure — False = already reclaimed.
-        rescheduled = await self._run_db(
-            self._db.reschedule_failure,
-            row_id,
-            attempts=attempts,
-            next_attempt_at=next_attempt_at,
-            last_error=last_error,
-        )
-        if rescheduled is False:
-            log.debug(
-                "[drainer] reschedule row %s was already reclaimed — skipping", row_id
+                {"type": "failure_dead_lettered", "data": serialize.failure_row(stored)}
             )

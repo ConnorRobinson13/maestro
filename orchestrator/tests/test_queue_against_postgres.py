@@ -68,16 +68,44 @@ def _stored(row_id: int) -> dict:
         ).fetchone())
 
 
-class TestDeadLettering:
-    def test_a_dead_row_keeps_the_final_attempt_count(self, engine):
-        """#6: it used to stay one behind what the operator was told."""
-        row_id = _enqueue(engine)["id"]
+class TestAFailedAttempt:
+    def _fail(self, row_id: int, *, max_attempts: int = 3) -> dict | None:
         _claim(row_id)
+        return fq.record_failed_attempt(row_id, error="boom", max_attempts=max_attempts)
 
-        assert fq.mark_dead(row_id, attempts=5, last_error="boom")
+    def _delay(self, row: dict) -> float:
+        return (row["next_attempt_at"] - row["updated_at"]).total_seconds()
 
-        assert _stored(row_id)["attempts"] == 5
+    def test_it_is_counted_and_due_again_after_a_doubling_delay(self, engine):
+        row_id = _enqueue(engine)["id"]
 
+        first, second = self._fail(row_id), self._fail(row_id)
+
+        assert (first["status"], first["attempts"]) == ("failed", 1)
+        assert (second["status"], second["attempts"]) == ("failed", 2)
+        assert self._delay(first) == pytest.approx(60, abs=1)
+        assert self._delay(second) == pytest.approx(120, abs=1)
+
+    def test_the_last_attempt_kills_the_row_and_is_counted(self, engine):
+        """#6: the stored count used to stay one behind what operators were told."""
+        row_id = _enqueue(engine)["id"]
+        self._fail(row_id)
+        self._fail(row_id)
+
+        dead = self._fail(row_id)
+
+        assert (dead["status"], dead["attempts"], dead["last_error"]) == ("dead", 3, "boom")
+        assert dead == _stored(row_id), "what is reported is what is stored"
+
+    def test_a_row_taken_back_meanwhile_is_left_alone(self, engine):
+        row_id = _enqueue(engine)["id"]  # pending: nobody holds it
+
+        assert fq.record_failed_attempt(row_id, error="boom", max_attempts=1) is None
+
+        assert _stored(row_id)["attempts"] == 0
+
+
+class TestReplay:
     def test_only_a_stuck_row_can_be_replayed(self, engine):
         row_id = _enqueue(engine)["id"]
         with pytest.raises(fq.NotReplayable):
@@ -95,7 +123,7 @@ class TestDeadLettering:
     def test_a_dead_row_replays_from_zero(self, engine):
         row_id = _enqueue(engine)["id"]
         _claim(row_id)
-        fq.mark_dead(row_id, attempts=5, last_error="boom")
+        fq.record_failed_attempt(row_id, error="boom", max_attempts=1)
 
         row = fq.replay_failure(row_id)
 

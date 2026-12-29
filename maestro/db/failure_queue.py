@@ -50,6 +50,9 @@ import psycopg2.extras
 # helper below commits or closes — the scope that opened it owns the outcome.
 from maestro.db import Session, _unit
 
+# Seconds the retry delay starts from, before it doubles.
+RETRY_BASE_S = 30.0
+
 # ── enqueue ───────────────────────────────────────────────────────────────────
 
 
@@ -249,67 +252,39 @@ def mark_handled(id: int, *, session: Session | None = None) -> bool:
         return cur.rowcount == 1
 
 
-def reschedule_failure(
-    id: int,
-    *,
-    attempts: int,
-    next_attempt_at: datetime.datetime,
-    last_error: str,
-    session: Session | None = None,
-) -> bool:
-    """Transition a row back to status='failed' with updated backoff fields.
+def record_failed_attempt(
+    id: int, *, error: str, max_attempts: int, session: Session | None = None
+) -> dict | None:
+    """A handler raised: count the attempt and decide what happens to the row.
 
-    Call this when the handler raises and the row still has retries remaining.
-    `attempts` is the new cumulative attempt count (caller increments).
-    `next_attempt_at` is the absolute wall-clock time for the next retry.
+    With attempts left it goes back to 'failed' and is due again after a delay
+    that doubles each time (`RETRY_BASE_S` x 2^attempts). On the last one it
+    becomes 'dead': no longer claimed, listed by list_dead(), and replayable by
+    an operator.
 
-    Guards on status='processing' — same reclaim-race protection as
-    mark_handled. Returns True if updated, False if the row was not in
-    status='processing' (caller may log and ignore).
+    Returns the row as stored, so whoever reports it reports the truth. None if
+    the row is no longer 'processing' — the same reclaim guard as mark_handled.
     """
     with _unit(session) as s:
-        cur = s.execute(
+        row = s.execute(
             """
             UPDATE maestro.failure_queue
-            SET status          = 'failed',
-                attempts        = %s,
-                next_attempt_at = %s,
-                last_error      = %s,
+            SET attempts        = attempts + 1,
+                status          = CASE WHEN attempts + 1 >= %(max)s
+                                       THEN 'dead' ELSE 'failed' END,
+                next_attempt_at = CASE WHEN attempts + 1 >= %(max)s
+                                       THEN next_attempt_at
+                                       ELSE NOW() + make_interval(
+                                              secs => %(base)s * power(2, attempts + 1))
+                                  END,
+                last_error      = %(error)s,
                 updated_at      = NOW()
-            WHERE id = %s AND status = 'processing'
+            WHERE id = %(id)s AND status = 'processing'
+            RETURNING *
             """,
-            (attempts, next_attempt_at, last_error, id),
-        )
-        return cur.rowcount == 1
-
-
-def mark_dead(
-    id: int, *, attempts: int, last_error: str, session: Session | None = None
-) -> bool:
-    """Transition a row to status='dead' (retries exhausted).
-
-    `attempts` is the final count, the attempt that just failed included.
-
-    Dead rows are surfaced via list_dead() / GET /dlq and can be replayed by
-    an operator via replay_failure().
-
-    Guards on status='processing' — same reclaim-race protection as
-    mark_handled. Returns True if updated, False if not found in
-    status='processing'.
-    """
-    with _unit(session) as s:
-        cur = s.execute(
-            """
-            UPDATE maestro.failure_queue
-            SET status     = 'dead',
-                attempts   = %s,
-                last_error = %s,
-                updated_at = NOW()
-            WHERE id = %s AND status = 'processing'
-            """,
-            (attempts, last_error, id),
-        )
-        return cur.rowcount == 1
+            {"id": id, "max": max_attempts, "base": RETRY_BASE_S, "error": error},
+        ).fetchone()
+        return dict(row) if row else None
 
 
 # ── drainer startup reclaim ────────────────────────────────────────────────────
