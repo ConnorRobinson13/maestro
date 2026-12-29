@@ -527,7 +527,7 @@
         "summary": "List Modules"
       },
       "post": {
-        "description": "Create a Module + register its agent live (no restart).\n\nThe runnable ref is validated against LIVE discovery for the requested\nworkspace (covers both scripts and flows) \u2014 a ref the engine doesn't\nhave is a 422 before anything is inserted.",
+        "description": "Create a Module + register its agent live (no restart).\n\nThe runnable ref is validated against LIVE discovery for the requested\nworkspace \u2014 a ref the engine doesn't\nhave is a 422 before anything is inserted.",
         "operationId": "create_module_modules_post",
         "requestBody": {
           "content": {

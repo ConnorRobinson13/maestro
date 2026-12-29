@@ -122,7 +122,7 @@ export const COCKPIT_TOUR: TourStep[] = [
   },
   {
     anchor: "onboard",
-    title: "Onboard flows",
+    title: "Onboard scripts",
     body: "Point Maestro at a runnable to create a module. Select several at once to bulk-onboard them — each gets an auto-assigned agent.",
   },
   {

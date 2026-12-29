@@ -159,7 +159,7 @@ export default function OnboardScreen({ nav }: { nav: Nav }) {
       {/* 2 · pick a runnable */}
       <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
         <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>2 · Runnable</div>
-        {runnables === null && <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Browse a workspace to list its scripts and flows.</div>}
+        {runnables === null && <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Browse a workspace to list its scripts.</div>}
         {runnables?.status === "loading" && <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Loading runnables…</div>}
         {runnables?.status === "error" && <div role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>{runnables.error}</div>}
         {runnables?.status === "ready" && runnables.data.length === 0 && (
