@@ -37,6 +37,21 @@ def _enqueue(engine: str, job_id: str = "j1", *, event: dict | None = None, at=N
     )
 
 
+class TestDeduplication:
+    def test_the_same_job_is_stored_once(self, engine):
+        assert _enqueue(engine, "j1") is not None
+        assert _enqueue(engine, "j1") is None
+
+    @pytest.mark.parametrize("missing", ["", None])
+    def test_failures_without_a_job_id_are_all_stored(self, engine, missing):
+        """#5: the second one used to be dropped as a duplicate of the first."""
+        first, second = _enqueue(engine, missing), _enqueue(engine, missing)
+
+        assert first is not None and second is not None
+        assert first["id"] != second["id"]
+        assert second["job_id"] is None
+
+
 class TestTheCursorIsPerWorkspace:
     def test_one_workspace_never_moves_anothers_cursor(self, engine):
         _enqueue(engine, "a", event={"workspace": "ws-a"}, at="2026-01-01T00:00:00+00:00")

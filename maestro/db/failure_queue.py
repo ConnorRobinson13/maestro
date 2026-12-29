@@ -57,7 +57,7 @@ def enqueue_failure(
     engine: str,
     module_id: int | None,
     runnable_ref: str,
-    job_id: str,
+    job_id: str | None,
     raw_payload: dict[str, Any],
     occurred_at: datetime.datetime | None = None,
     *,
@@ -73,6 +73,9 @@ def enqueue_failure(
     Returns the inserted row as a dict, or None if the row already existed
     (conflict on the UNIQUE (engine, job_id) constraint). Callers should treat
     None as success — the event is already durably stored.
+
+    A failure with no job id (None or "") has nothing to be deduplicated by, so
+    it is always stored: two of them may well be two failures.
     """
     with _unit(session) as s:
         row = s.execute(
@@ -87,7 +90,7 @@ def enqueue_failure(
                 engine,
                 module_id,
                 runnable_ref,
-                job_id,
+                job_id or None,
                 psycopg2.extras.Json(raw_payload),
                 occurred_at,
             ),
