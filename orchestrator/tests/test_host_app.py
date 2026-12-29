@@ -31,6 +31,7 @@ from adapters.base import (
     Source,
 )
 from maestro import schema_guard
+from maestro.db import PROPOSAL_STATUSES
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
 from orchestrator.agents.impact import (
     UNASSESSABLE_EMPTY_DIFF,
@@ -423,6 +424,8 @@ class FakeDb:
 
     def update_proposal_status(self, proposal_id, status, *, applied_version=None,
                                session=None):
+        if status not in PROPOSAL_STATUSES:
+            raise ValueError(f"unknown proposal status {status!r}")
         self.update_proposal_calls.append({"proposal_id": proposal_id, "status": status,
                                            "applied_version": applied_version})
         row = self._proposals.get(proposal_id)

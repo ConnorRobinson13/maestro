@@ -148,11 +148,10 @@ class TestProposalStatusBranches:
         assert "NOW()" not in sql
         assert params == ("pending", 7)
 
-    @pytest.mark.parametrize("status", ["rolled_back", "failed", "conflict"])
+    @pytest.mark.parametrize("status", ["rolled_back", "blocked", "failed", "conflict"])
     def test_other_statuses_stamp_nothing(self, pool, status):
-        # 'rolled_back' is the one the enum actually carries; 'failed' and
-        # 'conflict' are what the agent passes on an Apply that did not land.
-        # Whatever the value, this branch writes the status and nothing else.
+        # A rollback, or an Apply that did not land. This branch writes the
+        # status and nothing else.
         sql, params = self._stmt(pool, 7, status)
         assert "reviewed_at" not in sql
         assert "applied_at" not in sql

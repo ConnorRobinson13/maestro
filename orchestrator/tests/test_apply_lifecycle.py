@@ -20,6 +20,7 @@ import dataclasses
 
 import pytest
 
+from maestro.db import PROPOSAL_STATUSES
 from orchestrator.agents.gate import (
     BLOCKED,
     QUEUED,
@@ -186,6 +187,8 @@ class FakeDb:
         return self._rows.get(proposal_id)
 
     def update_proposal_status(self, proposal_id: int, status: str, **kw) -> None:
+        if status not in PROPOSAL_STATUSES:
+            raise ValueError(f"unknown proposal status {status!r}")
         self.status_writes.append((proposal_id, status))
 
 

@@ -45,6 +45,7 @@ from adapters.base import (
     RunRecord,
     Source,
 )
+from maestro.db import PROPOSAL_STATUSES
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
 from orchestrator.agents.impact import (
     UNASSESSABLE_EMPTY_DIFF,
@@ -354,6 +355,8 @@ class FakeDb:
     def update_proposal_status(self, proposal_id: int, status: str, *,
                                applied_version: str | None = None,
                                session: FakeSession | None = None) -> None:
+        if status not in PROPOSAL_STATUSES:
+            raise ValueError(f"unknown proposal status {status!r}")
         self.calls.append({"method": "update_proposal_status",
                            "proposal_id": proposal_id, "status": status,
                            "applied_version": applied_version,
@@ -3167,6 +3170,8 @@ class CrashingStatusDb(FakeDb):
     def update_proposal_status(self, proposal_id: int, status: str, *,
                                applied_version: str | None = None,
                                session: FakeSession | None = None) -> None:
+        if status not in PROPOSAL_STATUSES:
+            raise ValueError(f"unknown proposal status {status!r}")
         self.calls.append({"method": "update_proposal_status",
                            "proposal_id": proposal_id, "status": status,
                            "applied_version": applied_version,

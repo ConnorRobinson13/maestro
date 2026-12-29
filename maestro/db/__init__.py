@@ -509,6 +509,15 @@ def get_proposal(proposal_id: int, *, session: Session | None = None) -> dict | 
         return dict(row) if row else None
 
 
+# Every status `maestro.proposal_status` can hold (migrations 004 and 014). The
+# test doubles check against this too: a status the database would refuse has to
+# fail in a unit test, not in front of an operator.
+PROPOSAL_STATUSES: frozenset[str] = frozenset({
+    "pending", "approved", "rejected", "applied", "rolled_back",
+    "blocked", "conflict", "failed",
+})
+
+
 def update_proposal_status(
     proposal_id: int,
     status: str,
@@ -518,7 +527,8 @@ def update_proposal_status(
 ) -> None:
     """Advance a proposal's status. Stamps reviewed_at/applied_at as appropriate.
 
-    Valid statuses: pending | approved | rejected | applied | rolled_back
+    Valid statuses: `PROPOSAL_STATUSES`; anything else raises ValueError before
+    the database is touched.
 
     `applied_version` — the engine revision id produced by a successful Apply
     (the return value of write_source / ApplyResult.new_version). Only relevant
@@ -527,6 +537,8 @@ def update_proposal_status(
     is complete atomically. Defaults to None, leaving the column untouched, so
     all existing callers continue to work unchanged.
     """
+    if status not in PROPOSAL_STATUSES:
+        raise ValueError(f"unknown proposal status {status!r}")
     with _unit(session) as s:
         if status in ("approved", "rejected"):
             s.execute(

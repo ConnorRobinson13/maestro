@@ -28,7 +28,9 @@ transactions, so atomicity is asserted where it can be, against a real database
 from __future__ import annotations
 
 import inspect
+import re
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -156,6 +158,29 @@ def a_terminal_status_with_no_stamp_touches_no_timestamp(db, new_name):
     assert row["reviewed_at"] is None and row["applied_at"] is None
 
 
+def every_way_an_apply_can_stop_is_storable(db, new_name):
+    """#3: the enum once lacked these, so a stopped Apply raised instead of
+    being recorded."""
+    for status in ("blocked", "conflict", "failed"):
+        pid = _a_proposal(db, new_name)
+        db.update_proposal_status(pid, "approved")
+
+        db.update_proposal_status(pid, status)
+
+        row = db.get_proposal(pid)
+        assert row["status"] == status
+        assert row["reviewed_at"] is not None, "the human decision is still on record"
+
+
+def an_unknown_proposal_status_is_refused(db, new_name):
+    pid = _a_proposal(db, new_name)
+
+    with pytest.raises(ValueError):
+        db.update_proposal_status(pid, "nonsense")
+
+    assert db.get_proposal(pid)["status"] == "pending"
+
+
 def llm_telemetry_stays_off_the_operator_timeline(db, new_name):
     """Propose records one event per LLM call for cost accounting (U-24). They
     are spend bookkeeping, not timeline material — a synthetic row between every
@@ -184,6 +209,8 @@ CONTRACT = [
     reopening_a_proposal_clears_the_review_stamp,
     applying_stamps_the_version_alongside_the_status,
     a_terminal_status_with_no_stamp_touches_no_timestamp,
+    every_way_an_apply_can_stop_is_storable,
+    an_unknown_proposal_status_is_refused,
     llm_telemetry_stays_off_the_operator_timeline,
 ]
 
@@ -288,6 +315,27 @@ class TestTheDoubleSpeaksTheSameLanguage:
 # ============================================================================ #
 # 3. The real data layer — live Postgres
 # ============================================================================ #
+
+
+class TestTheStatusVocabularyMatchesTheSchema:
+    """`PROPOSAL_STATUSES` is what the code and the doubles trust, so it must be
+    what the migrations create. Read from the SQL: this needs no database."""
+
+    def test_migrations_and_code_agree(self):
+        migrations = Path(__file__).resolve().parents[2] / "infra/postgres/migrations"
+        # Comments out first: the rollback notes quote DDL that never runs.
+        sql = "\n".join(
+            line.split("--")[0]
+            for f in sorted(migrations.glob("*.sql"))
+            for line in f.read_text().splitlines()
+        )
+        created = re.search(r"TYPE maestro\.proposal_status AS ENUM \(([^)]*)\)", sql)
+        added = re.findall(
+            r"ALTER TYPE maestro\.proposal_status ADD VALUE IF NOT EXISTS '(\w+)'", sql
+        )
+        in_schema = set(re.findall(r"'(\w+)'", created.group(1))) | set(added)
+
+        assert in_schema == mdb.PROPOSAL_STATUSES
 
 
 _PG_SKIP_REASON = pg_skip_reason()
