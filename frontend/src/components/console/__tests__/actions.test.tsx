@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import MaestroConsole from "../MaestroConsole";
@@ -327,5 +327,23 @@ describe("failure isolation", () => {
     expect(screen.getByText("Proposed fix for news-digest")).toBeInTheDocument();
     expect(screen.getByText("Guard against the null feed.")).toBeInTheDocument();
     expect(screen.getByText("@@ -1,2 +1,2 @@ file.ts")).toBeInTheDocument();
+  });
+});
+
+describe("a decision still on its way when the operator leaves", () => {
+  it("cannot be sent twice, and its result is there on the way back", async () => {
+    let finish: (outcome: ApplyOutcome) => void = () => {};
+    approveProposal.mockReturnValueOnce(new Promise<ApplyOutcome>((resolve) => { finish = resolve; }));
+    await openGreenProposal();
+    fireEvent.click(screen.getByText("Approve & apply"));
+
+    fireEvent.click(screen.getByText("news-digest")); // back to the module
+    fireEvent.click(await screen.findByText("Review proposal ›"));
+    fireEvent.click(await screen.findByText("Applying…"));
+    expect(approveProposal).toHaveBeenCalledTimes(1);
+
+    getProposal.mockResolvedValue({ ...proposalDetail, status: "applied" });
+    await act(async () => finish(applyOutcome()));
+    expect(await screen.findByText("Roll back")).toBeInTheDocument();
   });
 });

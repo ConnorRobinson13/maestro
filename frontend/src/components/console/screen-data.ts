@@ -43,6 +43,7 @@ const asKey = (s: string) => s as ScreenKey;
 export const screenKey = {
   fleet: asKey("fleet"),
   dlq: asKey("dlq"),
+  archived: asKey("archived"),
   module: (id: number) => asKey(`module:${id}`),
   proposal: (id: number) => asKey(`proposal:${id}`),
   /** The memory panel re-fetches per search, so the query is part of its identity. */

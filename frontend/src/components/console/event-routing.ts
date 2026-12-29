@@ -108,52 +108,53 @@ export function routeEvent(evt: MaestroEvent): EventPlan {
 /** A screen resource's background refetch — `ScreenData.refresh`. */
 type Refresh = (forKey?: ScreenKey) => void;
 
+/** What the caller has on screen. Leave out the rest: a delta for it goes nowhere. */
 export interface EventRouterDeps {
-  fleet: Refresh;
-  dlq: Refresh;
-  module: Refresh;
-  proposal: Refresh;
+  fleet?: Refresh;
+  dlq?: Refresh;
+  module?: Refresh;
+  proposal?: Refresh;
   /**
    * The proposal the operator is LOOKING at, or null if they are anywhere
    * else. Half of the guard: a delta about another proposal has nothing to
    * land on.
    */
-  openProposalId: number | null;
+  openProposalId?: number | null;
   /**
    * True while one of the operator's OWN writes is in flight for that
    * proposal. The other half of the guard: the host echoes their action back
    * over the socket, and that echo must not race the optimistic update the
    * action is about to write.
    */
-  actionBusy: boolean;
+  actionBusy?: boolean;
   /** Show the outcome banner for a proposal, or clear it with `null`. */
-  showOutcome: (id: number, outcome: ActionOutcomeView | null) => void;
+  showOutcome?: (id: number, outcome: ActionOutcomeView | null) => void;
 }
 
 /**
- * The console's `onEvent` handler: route the delta, then apply the plan.
+ * A screen's live-event handler: route the delta, then apply the plan.
  *
  * Everything except the proposal intent applies unconditionally — the screen
  * resources own "is this on screen?" — so the only decision left here is the
  * one guard, and it is written once.
  */
 export function useEventRouter(deps: EventRouterDeps): (evt: MaestroEvent) => void {
-  const { fleet, dlq, module: refreshModule, proposal, openProposalId, actionBusy, showOutcome } = deps;
+  const { fleet, dlq, module: refreshModule, proposal, openProposalId = null, actionBusy = false, showOutcome } = deps;
   return useCallback(
     (evt: MaestroEvent) => {
       const plan = routeEvent(evt);
-      if (plan.fleet) fleet();
-      if (plan.dlq) dlq();
-      if (plan.module !== undefined) refreshModule(K.module(plan.module));
+      if (plan.fleet) fleet?.();
+      if (plan.dlq) dlq?.();
+      if (plan.module !== undefined) refreshModule?.(K.module(plan.module));
 
       const intent = plan.proposal;
       if (intent === undefined) return;
       // THE guard. Stated once, for every event that carries a proposal.
       if (intent.id !== openProposalId || actionBusy) return;
       if (intent.banner !== "keep") {
-        showOutcome(intent.id, intent.banner === "clear" ? null : intent.banner);
+        showOutcome?.(intent.id, intent.banner === "clear" ? null : intent.banner);
       }
-      proposal(K.proposal(intent.id));
+      proposal?.(K.proposal(intent.id));
     },
     [fleet, dlq, refreshModule, proposal, openProposalId, actionBusy, showOutcome],
   );
