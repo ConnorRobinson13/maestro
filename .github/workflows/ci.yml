@@ -25,6 +25,42 @@ jobs:
       - name: Run tests
         run: pytest -m "not integration"
 
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: maestro
+          POSTGRES_PASSWORD: maestro
+          POSTGRES_DB: maestro
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U maestro"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://maestro:maestro@localhost:5432/maestro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest
+          for req in adapters/requirements.txt orchestrator/requirements.txt memory/requirements.txt; do
+            [ -f "$req" ] && pip install -r "$req"
+          done
+      - name: Apply migrations
+        run: python -m maestro.migrate
+      - name: Run tests that need Postgres
+        # Tests that also need a live Windmill or Ollama skip themselves.
+        run: pytest -m integration -rs
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

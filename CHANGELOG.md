@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Mono in place of the Google Fonts. Crimson now only means negative, failed or
   destructive. Appearance only: no behavior changed.
 
+### Fixed
+
+- **A stopped Apply is recorded instead of crashing.** The database did not
+  accept the `blocked`, `conflict` and `failed` proposal statuses, so approving
+  one returned a 500. Run the migrations after upgrading (`014`). (#3)
+
 ### Removed
 
 - The Ronin logo, from the masthead, the fleet page and the browser tab icon.
