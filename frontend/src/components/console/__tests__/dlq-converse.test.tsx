@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import MaestroConsole from "../MaestroConsole";
@@ -317,5 +317,26 @@ describe("converse typewriter reveal", () => {
     sendMessage("no motion");
     expect(await screen.findByText("Instant reply.")).toBeInTheDocument();
     expect(raf).not.toHaveBeenCalled();
+  });
+});
+
+describe("a write in flight outlives the screen it started on", () => {
+  it("is still busy after leaving the queue and coming back, and cannot be sent twice", async () => {
+    listDlq.mockResolvedValue([dlqRow]);
+    let finish: (row: FailureRow) => void = () => {};
+    replayDlq.mockReturnValueOnce(new Promise<FailureRow>((resolve) => { finish = resolve; }));
+    await goToDlq();
+    fireEvent.click(await screen.findByText("Replay"));
+
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "f" });
+    await screen.findByText("news-digest");
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "d" });
+
+    fireEvent.click(await screen.findByText("Replaying…"));
+    expect(replayDlq).toHaveBeenCalledTimes(1);
+    await act(async () => finish(replayedRow));
+    expect(screen.getByText("Replay")).toBeInTheDocument();
   });
 });

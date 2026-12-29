@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A webhook body that is not a JSON object gets a 422.** It used to be a 500. (#10)
 - **Overlapping changes to Modules can no longer leave agents out of date.** A slow
   reload could finish after a newer one and put the old settings back. (#13)
+- **Onboarding no longer shows runnables from the workspace typed before.** A list
+  still loading when the workspace was edited used to appear anyway. (#14)
 
 ### Removed
 

@@ -6,7 +6,7 @@
  * (with its agent + zone + workspace) via the detail screen; validation
  * errors surface inline.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import MaestroConsole from "../MaestroConsole";
@@ -131,6 +131,22 @@ describe("onboarding runnable discovery", () => {
 
     fireEvent.click(screen.getByText("Browse runnables"));
     await screen.findByText("engine 'windmill' unreachable (ConnectError)");
+  });
+
+  it("ignores a list for a workspace the operator has since changed", async () => {
+    await openOnboardingFromEmptyFleet();
+    let arrive: (rows: RunnableRow[]) => void = () => {};
+    listRunnables.mockReturnValueOnce(new Promise<RunnableRow[]>((resolve) => { arrive = resolve; }));
+    const workspace = screen.getByLabelText("Engine workspace");
+    fireEvent.change(workspace, { target: { value: "team-a" } });
+    fireEvent.click(screen.getByText("Browse runnables"));
+
+    fireEvent.change(workspace, { target: { value: "team-b" } });
+    await act(async () => arrive(RUNNABLES));
+
+    // team-a's runnables, offered for team-b, would onboard the wrong thing.
+    expect(screen.queryByText("u/team/charge_report")).not.toBeInTheDocument();
+    expect(screen.getByText("Browse a workspace to list its scripts and flows.")).toBeInTheDocument();
   });
 });
 
