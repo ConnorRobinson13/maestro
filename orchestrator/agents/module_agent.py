@@ -97,9 +97,13 @@ READ_FAILURE_ENGINE = "engine_error"
 
 # The proposal status a committed Apply stamps — and therefore the only status
 # a Rollback can be attempted from. Declared once, here where the Apply that
-# writes it lives, and read by `core.apply` for its rollback guard, so the two
+# writes it lives, and read by `core.proposals` for its rollback guard, so the two
 # ends of one rule cannot drift into disagreeing about the word.
 APPLIED_STATUS = "applied"
+
+# The statuses a proposal is still undecided in: `pending`, and `approved`, which
+# is a decision whose Apply has not reported back yet.
+OPEN_STATUSES: frozenset[str] = frozenset({"pending", "approved"})
 
 
 @dataclass(frozen=True)
@@ -916,7 +920,7 @@ class ModuleAgent:
     ) -> ApplyOutcome:
         """One-action rollback: re-apply the pre-Apply snapshot (DESIGN.md §6).
 
-        The engine half of the reverse verb. `core.apply.ApplyLifecycle.rollback`
+        The engine half of the reverse verb. `core.proposals.ProposalLifecycle.rollback`
         owns the round-trip into here (the row, the status rule, the confirm
         echo, the live agent) exactly as it does for Apply; what lives here is
         what needs the adapter: the drift check, the restore write, and the
@@ -977,7 +981,7 @@ class ModuleAgent:
 
         # --- guard: only an 'applied' proposal can be rolled back ----------- #
         # The lifecycle already refuses a non-applied proposal before calling
-        # here (`core.apply` guards on `APPLIED_STATUS`); we re-check for the same
+        # here (`core.proposals` guards on `APPLIED_STATUS`); we re-check for the same
         # reason apply() re-runs its gate — this is the safety boundary, and a
         # direct caller (script, test) must clear it on its own rather than on
         # a promise from a caller. The row read is needed here regardless: it
@@ -1125,17 +1129,21 @@ class ModuleAgent:
                 reason=f"rollback write_source failed: {type(exc).__name__}",
             )
 
-        self.db.update_proposal_status(proposal_id, "rolled_back")
-        self.db.append_event(
-            module_id=self.module_id,
-            kind="apply",
-            payload={"rollback_of": proposal_id, "new_version": res.new_version,
-                     # U-05: `confirmed` is recorded verbatim (not derived from
-                     # `force`) — a direct caller that forces without also
-                     # passing confirmed=True truthfully logs confirmed=False.
-                     "forced": force, "confirmed": confirmed},
-            summary=f"rolled back proposal {proposal_id}",
-        )
+        # One unit of work, like the Apply's own record: a proposal that says
+        # 'rolled_back' always has the event that explains it.
+        with self.db.transaction() as s:
+            self.db.update_proposal_status(proposal_id, "rolled_back", session=s)
+            self.db.append_event(
+                module_id=self.module_id,
+                kind="apply",
+                payload={"rollback_of": proposal_id, "new_version": res.new_version,
+                         # U-05: `confirmed` is recorded verbatim (not derived from
+                         # `force`) — a direct caller that forces without also
+                         # passing confirmed=True truthfully logs confirmed=False.
+                         "forced": force, "confirmed": confirmed},
+                summary=f"rolled back proposal {proposal_id}",
+                session=s,
+            )
         log.info(
             "[%s] rollback: proposal=%s -> version=%s force=%s",
             self.name, proposal_id, res.new_version, force,
@@ -1287,7 +1295,12 @@ class ModuleAgent:
         and passes None.
         """
         if verb.stamps_status:
-            self.db.update_proposal_status(proposal_id, status, session=session)
+            # Only while the proposal is still open. An Apply that lost a race
+            # must not write over the one that landed: 'applied' is what makes a
+            # rollback possible. The event below still records this attempt.
+            self.db.update_proposal_status(
+                proposal_id, status, expected=OPEN_STATUSES, session=session
+            )
         self.db.append_event(
             module_id=self.module_id,
             kind="apply",

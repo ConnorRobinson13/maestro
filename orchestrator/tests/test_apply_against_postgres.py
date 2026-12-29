@@ -22,8 +22,8 @@ from adapters.base import (
 )
 from maestro import db as mdb
 from maestro.db import transaction
-from orchestrator.agents.module_agent import ModuleAgent
-from orchestrator.core.apply import ApplyLifecycle
+from orchestrator.agents.module_agent import ModuleAgent, ProposalArtifact
+from orchestrator.core.proposals import ProposalLifecycle
 
 from .conftest import pg_skip_reason
 
@@ -91,7 +91,7 @@ def world():
             module=module, adapter=engine, compute=None, db=mdb,
             embed=lambda text, mode: [0.0] * 768,
         )
-        return proposal["id"], ApplyLifecycle(db=mdb, registry=OneAgent(agent)), engine
+        return proposal["id"], ProposalLifecycle(db=mdb, registry=OneAgent(agent)), engine
 
     yield _build
 
@@ -129,6 +129,21 @@ def test_an_apply_that_stops_short_is_recorded(world, impact, raises, expected):
     assert row["reviewed_at"] is not None
     assert _statuses_recorded(pid) == [expected]
     assert engine.writes == 0
+
+
+def test_an_apply_that_lost_the_race_leaves_the_winner_rollbackable(world):
+    """Two applies of one proposal reach the engine; one lands. The other used to
+    stamp its conflict over 'applied', and then nothing could be rolled back."""
+    pid, lifecycle, engine = world()
+    agent = lifecycle.registry.get_by_module_id(mdb.get_proposal(pid)["module_id"])
+    artifact = ProposalArtifact.from_row(mdb.get_proposal(pid))
+    assert asyncio.run(lifecycle.apply(pid, approved=True)).status == "applied"
+    engine.write_raises = EngineConflict("moved on")
+
+    assert asyncio.run(agent.apply(artifact, approved=True)).status == "conflict"
+
+    assert mdb.get_proposal(pid)["status"] == "applied"
+    assert _statuses_recorded(pid).count("conflict") == 1, "the attempt is still on record"
 
 
 def test_an_apply_then_a_rollback_restores_the_source(world):

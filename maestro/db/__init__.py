@@ -27,6 +27,8 @@ for the pattern) — this module is the sync companion for scripts, migrations, 
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 import psycopg2
 import psycopg2.extras
 
@@ -518,73 +520,53 @@ PROPOSAL_STATUSES: frozenset[str] = frozenset({
 })
 
 
+# What else moving into a status writes. A review is a person's decision, and
+# reopening withdraws it, so the ledger never shows a "pending" row that claims
+# to have been reviewed. A status not named here leaves every timestamp alone.
+_STATUS_STAMPS: dict[str, str] = {
+    "approved": ", reviewed_at = NOW()",
+    "rejected": ", reviewed_at = NOW()",
+    "pending": ", reviewed_at = NULL",
+    "applied": ", applied_at = NOW(), applied_version = COALESCE(%(version)s, applied_version)",
+}
+
+
 def update_proposal_status(
     proposal_id: int,
     status: str,
     *,
+    expected: Collection[str] | None = None,
     applied_version: str | None = None,
     session: Session | None = None,
-) -> None:
-    """Advance a proposal's status. Stamps reviewed_at/applied_at as appropriate.
+) -> bool:
+    """Move a proposal to `status`. Returns whether it moved.
+
+    `expected` names the statuses it may move FROM, checked by the database in
+    the same statement that writes. Whoever read the row earlier may be out of
+    date by now; False means somebody else decided first and nothing was
+    written. Omit it to write regardless.
 
     Valid statuses: `PROPOSAL_STATUSES`; anything else raises ValueError before
     the database is touched.
 
-    `applied_version` — the engine revision id produced by a successful Apply
-    (the return value of write_source / ApplyResult.new_version). Only relevant
-    when status='applied'; ignored for all other statuses. When provided for an
-    'applied' transition the column is stamped in the same UPDATE so the record
-    is complete atomically. Defaults to None, leaving the column untouched, so
-    all existing callers continue to work unchanged.
+    `applied_version` is the engine revision a successful Apply produced, stored
+    in the same UPDATE as 'applied'. Ignored for any other status.
     """
     if status not in PROPOSAL_STATUSES:
         raise ValueError(f"unknown proposal status {status!r}")
+    guard = "" if expected is None else " AND status::text = ANY(%(expected)s)"
     with _unit(session) as s:
-        if status in ("approved", "rejected"):
-            s.execute(
-                """
-                UPDATE maestro.proposals
-                SET status = %s, reviewed_at = NOW()
-                WHERE id = %s
-                """,
-                (status, proposal_id),
-            )
-        elif status == "applied":
-            if applied_version is not None:
-                s.execute(
-                    """
-                    UPDATE maestro.proposals
-                    SET status = %s, applied_at = NOW(), applied_version = %s
-                    WHERE id = %s
-                    """,
-                    (status, applied_version, proposal_id),
-                )
-            else:
-                s.execute(
-                    """
-                    UPDATE maestro.proposals
-                    SET status = %s, applied_at = NOW()
-                    WHERE id = %s
-                    """,
-                    (status, proposal_id),
-                )
-        elif status == "pending":
-            # Reopen (U-15): back to pending clears the review stamp so the
-            # ledger never shows a "pending" row that claims to have already
-            # been reviewed. The next approve/reject re-stamps it.
-            s.execute(
-                """
-                UPDATE maestro.proposals
-                SET status = %s, reviewed_at = NULL
-                WHERE id = %s
-                """,
-                (status, proposal_id),
-            )
-        else:
-            s.execute(
-                "UPDATE maestro.proposals SET status = %s WHERE id = %s",
-                (status, proposal_id),
-            )
+        cur = s.execute(
+            f"UPDATE maestro.proposals SET status = %(status)s{_STATUS_STAMPS.get(status, '')} "
+            f"WHERE id = %(id)s{guard}",
+            {
+                "id": proposal_id,
+                "status": status,
+                "version": applied_version,
+                "expected": None if expected is None else list(expected),
+            },
+        )
+        return cur.rowcount == 1
 
 
 # ── snapshots ─────────────────────────────────────────────────────────────────

@@ -118,7 +118,7 @@ class TestHelpersRunInTheSharedScope:
 class TestProposalStatusBranches:
     """Which column a transition stamps is a real invariant, not a wrapper."""
 
-    def _stmt(self, pool, *args, **kwargs) -> tuple[str, list]:
+    def _stmt(self, pool, *args, **kwargs) -> tuple[str, dict]:
         mdb.update_proposal_status(*args, **kwargs)
         conn = pool.made[0]
         return _sql(conn), _params(conn)[0]
@@ -128,25 +128,25 @@ class TestProposalStatusBranches:
         sql, params = self._stmt(pool, 7, status)
         assert "reviewed_at = NOW()" in sql
         assert "applied_at" not in sql
-        assert params == (status, 7)
+        assert (params["status"], params["id"]) == (status, 7)
 
     def test_applied_with_a_version_stamps_both_in_one_update(self, pool):
         sql, params = self._stmt(pool, 7, "applied", applied_version="v9")
         assert "applied_at = NOW()" in sql
-        assert "applied_version = %s" in sql
-        assert params == ("applied", "v9", 7)
+        assert "applied_version = COALESCE(%(version)s, applied_version)" in sql
+        assert (params["version"], params["id"]) == ("v9", 7)
 
     def test_applied_without_a_version_leaves_the_column_untouched(self, pool):
         sql, params = self._stmt(pool, 7, "applied")
         assert "applied_at = NOW()" in sql
-        assert "applied_version" not in sql
-        assert params == ("applied", 7)
+        assert "COALESCE(%(version)s, applied_version)" in sql
+        assert params["version"] is None
 
     def test_reopen_clears_the_review_stamp(self, pool):
         sql, params = self._stmt(pool, 7, "pending")
         assert "reviewed_at = NULL" in sql
         assert "NOW()" not in sql
-        assert params == ("pending", 7)
+        assert (params["status"], params["id"]) == ("pending", 7)
 
     @pytest.mark.parametrize("status", ["rolled_back", "blocked", "failed", "conflict"])
     def test_other_statuses_stamp_nothing(self, pool, status):
@@ -155,7 +155,7 @@ class TestProposalStatusBranches:
         sql, params = self._stmt(pool, 7, status)
         assert "reviewed_at" not in sql
         assert "applied_at" not in sql
-        assert params == (status, 7)
+        assert (params["status"], params["id"]) == (status, 7)
 
     def test_applied_version_is_ignored_outside_the_applied_branch(self, pool):
         sql, _ = self._stmt(pool, 7, "approved", applied_version="v9")

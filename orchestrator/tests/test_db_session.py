@@ -382,7 +382,7 @@ class TestHelperSignatures:
                 "occurred_at", "session",
             ),
             "claim_due_failures": ("limit", "session"),
-            "update_proposal_status": ("proposal_id", "status", "applied_version", "session"),
+            "update_proposal_status": ("proposal_id", "status", "expected", "applied_version", "session"),
         }
         for name, fn in _public_helpers(module):
             if name in expected:

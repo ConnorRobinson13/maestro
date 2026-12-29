@@ -5,7 +5,7 @@ Two seams, both exercisable without an Apply and without a host:
   * `orchestrator.agents.gate` — the three-branch decision the governance zone
     drives. No adapter, no db, no engine: a ceiling, an impact and an approval
     go in, a verdict comes out.
-  * `orchestrator.core.apply.ApplyLifecycle` — the single owner of "proposal id
+  * `orchestrator.core.proposals.ProposalLifecycle` — the single owner of "proposal id
     + approval -> outcome". Faked db + registry; the agent it delegates to is a
     recorder, because what is under test here is the round-trip, not the write.
 
@@ -16,6 +16,7 @@ can see an unclassified change.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 
 import pytest
@@ -38,13 +39,15 @@ from orchestrator.agents.impact import (
     effective_zone,
 )
 from orchestrator.agents.module_agent import ApplyOutcome, ProposalArtifact
-from orchestrator.core.apply import (
+from orchestrator.core.proposals import (
     AgentNotLoaded,
-    ApplyLifecycle,
-    ApplyRefused,
+    ProposalBusy,
+    ProposalLifecycle,
     ProposalNotApplied,
     ProposalNotFound,
     ProposalNotOpen,
+    ProposalNotRejected,
+    ProposalRefused,
     RollbackNotConfirmed,
 )
 
@@ -186,10 +189,17 @@ class FakeDb:
         self.get_calls.append(proposal_id)
         return self._rows.get(proposal_id)
 
-    def update_proposal_status(self, proposal_id: int, status: str, **kw) -> None:
+    def update_proposal_status(
+        self, proposal_id: int, status: str, *, expected=None, **_
+    ) -> bool:
         if status not in PROPOSAL_STATUSES:
             raise ValueError(f"unknown proposal status {status!r}")
+        row = self._rows[proposal_id]
+        if expected is not None and row["status"] not in expected:
+            return False
+        row["status"] = status
         self.status_writes.append((proposal_id, status))
+        return True
 
 
 class RecordingAgent:
@@ -225,17 +235,17 @@ class FakeRegistry:
         return None
 
 
-def _lifecycle(rows=None, agent=None, run_db=None) -> tuple[ApplyLifecycle, FakeDb, RecordingAgent]:
+def _lifecycle(rows=None, agent=None, run_db=None) -> tuple[ProposalLifecycle, FakeDb, RecordingAgent]:
     agent = agent if agent is not None else RecordingAgent()
     db = FakeDb(rows if rows is not None else {1: _row(1)})
     return (
-        ApplyLifecycle(db=db, registry=FakeRegistry(agent), run_db=run_db),
+        ProposalLifecycle(db=db, registry=FakeRegistry(agent), run_db=run_db),
         db,
         agent,
     )
 
 
-class TestApplyLifecycleRefusals:
+class TestProposalLifecycleRefusals:
     """The three ways the round-trip cannot start. None of them ran a gate, so
     none of them has an outcome to report — they raise."""
 
@@ -260,14 +270,14 @@ class TestApplyLifecycleRefusals:
         assert "rejected" in str(exc.value)
 
     async def test_unloaded_agent_raises_agent_not_loaded(self):
-        lc = ApplyLifecycle(db=FakeDb({1: _row(1)}), registry=FakeRegistry(None))
+        lc = ProposalLifecycle(db=FakeDb({1: _row(1)}), registry=FakeRegistry(None))
         with pytest.raises(AgentNotLoaded):
             await lc.apply(1, approved=True)
 
     async def test_every_refusal_is_an_apply_refused(self):
         """One base type, so a caller that does not care which can catch once."""
         for cls in (ProposalNotFound, ProposalNotOpen, AgentNotLoaded):
-            assert issubclass(cls, ApplyRefused)
+            assert issubclass(cls, ProposalRefused)
 
     async def test_pending_and_approved_are_both_applicable(self):
         for status in ("pending", "approved"):
@@ -276,7 +286,7 @@ class TestApplyLifecycleRefusals:
             assert len(agent.calls) == 1, f"status={status} should be applicable"
 
 
-class TestApplyLifecycleRoundTrip:
+class TestProposalLifecycleRoundTrip:
     pytestmark = pytest.mark.asyncio
 
     async def test_returns_the_agents_outcome_unchanged(self):
@@ -309,7 +319,7 @@ class TestApplyLifecycleRoundTrip:
         assert artifact.impact_verdict == ImpactVerdict.UNASSESSABLE
 
     async def test_the_owning_modules_agent_is_the_one_called(self):
-        lc = ApplyLifecycle(
+        lc = ProposalLifecycle(
             db=FakeDb({1: _row(1, module_id=99)}),
             registry=FakeRegistry(RecordingAgent(module_id=7)),
         )
@@ -330,7 +340,7 @@ class TestApplyLifecycleRoundTrip:
         assert seen == ["get_proposal", "update_proposal_status"]
 
 
-class TestApplyLifecycleRecordsTheHumanDecision:
+class TestProposalLifecycleRecordsTheHumanDecision:
     """An approval is a fact about a person, not about the outcome.
 
     Stamping `approved` is what writes `reviewed_at` (maestro/db), the
@@ -370,6 +380,108 @@ class TestApplyLifecycleRecordsTheHumanDecision:
         assert db.status_writes == []
 
 
+class TestRejectAndReopen:
+    pytestmark = pytest.mark.asyncio
+
+    async def test_an_open_proposal_can_be_rejected(self):
+        for status in ("pending", "approved"):
+            lc, db, agent = _lifecycle(rows={1: _row(1, status=status)})
+            await lc.reject(1)
+            assert db.status_writes == [(1, "rejected")]
+            assert agent.calls == [], "a rejection never reaches the engine"
+
+    async def test_a_decided_proposal_cannot_be_rejected(self):
+        for status in ("applied", "rejected", "blocked", "rolled_back"):
+            lc, db, _ = _lifecycle(rows={1: _row(1, status=status)})
+            with pytest.raises(ProposalNotOpen, match=status):
+                await lc.reject(1)
+            assert db.status_writes == []
+
+    async def test_a_rejection_can_be_taken_back(self):
+        lc, db, _ = _lifecycle(rows={1: _row(1, status="rejected")})
+        await lc.reopen(1)
+        assert db.status_writes == [(1, "pending")]
+
+    async def test_only_a_rejection_can_be_taken_back(self):
+        for status in ("pending", "approved", "applied", "failed"):
+            lc, db, _ = _lifecycle(rows={1: _row(1, status=status)})
+            with pytest.raises(ProposalNotRejected, match=status):
+                await lc.reopen(1)
+            assert db.status_writes == []
+
+    async def test_a_module_with_no_live_agent_can_still_be_tidied_up(self):
+        """Neither verb writes the engine, so neither needs the agent."""
+        lc = ProposalLifecycle(db=FakeDb({1: _row(1)}), registry=FakeRegistry(None))
+        await lc.reject(1)
+        await lc.reopen(1)
+
+    async def test_missing_proposals_are_not_found(self):
+        lc, _, _ = _lifecycle(rows={})
+        for verb in (lc.reject, lc.reopen):
+            with pytest.raises(ProposalNotFound):
+                await verb(404)
+
+
+class TestTwoDecisionsAtOnce:
+    """The status read first is out of date the moment something else runs."""
+
+    pytestmark = pytest.mark.asyncio
+
+    async def test_nothing_else_touches_a_proposal_while_it_is_being_applied(self):
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        class SlowEngine(RecordingAgent):
+            async def apply(self, artifact, *, approved=False):
+                started.set()
+                await finish.wait()
+                return await super().apply(artifact, approved=approved)
+
+        lc, db, agent = _lifecycle(agent=SlowEngine())
+        first = asyncio.create_task(lc.apply(1, approved=True))
+        await asyncio.wait_for(started.wait(), timeout=5)
+
+        with pytest.raises(ProposalBusy):
+            await lc.apply(1, approved=True)
+        with pytest.raises(ProposalBusy):
+            await lc.reject(1)
+        finish.set()
+        await first
+
+        assert len(agent.calls) == 1
+        assert db.status_writes == [(1, "approved")]
+
+    async def test_a_proposal_is_free_again_after_a_refusal_or_a_crash(self):
+        class Broken(RecordingAgent):
+            async def apply(self, artifact, *, approved=False):
+                raise RuntimeError("engine client blew up")
+
+        lc, _, _ = _lifecycle(agent=Broken())
+        with pytest.raises(RuntimeError):
+            await lc.apply(1, approved=True)
+        with pytest.raises(ProposalNotRejected):
+            await lc.reopen(1)
+
+        await lc.reject(1)
+
+    async def test_the_database_wins_over_the_row_read_first(self):
+        """Decided elsewhere between our read and our write."""
+        lc, db, agent = _lifecycle()
+        row = db._rows[1]
+        read = db.get_proposal
+
+        def read_then_lose_the_race(pid):
+            seen = dict(read(pid))
+            row["status"] = "applied"
+            return seen
+
+        db.get_proposal = read_then_lose_the_race
+
+        with pytest.raises(ProposalNotOpen, match="applied"):
+            await lc.apply(1, approved=True)
+        assert agent.calls == []
+        assert row["status"] == "applied"
+
+
 # ============================================================================ #
 # 2b. The reverse verb — rollback, owned by the same lifecycle (#137)
 # ============================================================================ #
@@ -407,7 +519,7 @@ class TestRollbackLifecycleRefusals:
         ]
 
     async def test_unloaded_agent_raises_agent_not_loaded(self):
-        lc = ApplyLifecycle(
+        lc = ProposalLifecycle(
             db=FakeDb({1: _row(1, status="applied")}), registry=FakeRegistry(None)
         )
         with pytest.raises(AgentNotLoaded):
@@ -415,7 +527,7 @@ class TestRollbackLifecycleRefusals:
 
     async def test_every_rollback_refusal_is_an_apply_refused(self):
         for cls in (ProposalNotFound, ProposalNotApplied, RollbackNotConfirmed):
-            assert issubclass(cls, ApplyRefused)
+            assert issubclass(cls, ProposalRefused)
 
     # ---- the force/confirm echo ------------------------------------------- #
 
@@ -472,7 +584,7 @@ class TestRollbackLifecycleRoundTrip:
         assert await lc.rollback(1) is outcome
 
     async def test_the_owning_modules_agent_is_the_one_called(self):
-        lc = ApplyLifecycle(
+        lc = ProposalLifecycle(
             db=FakeDb({1: _row(1, status="applied", module_id=99)}),
             registry=FakeRegistry(RecordingAgent(module_id=7)),
         )

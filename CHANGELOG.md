@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Two settings switches that did nothing are gone.** "Notify me on red-zone
   flags" and "Require reviewed check on yellow applies" were never wired up. The
   reviewed check is still required on every yellow apply. (#8)
+- **Two decisions on one proposal can no longer collide.** A second approval, or a
+  rejection during an apply, gets a 409. An apply that lost the race no longer
+  overwrites the one that landed, which made it impossible to roll back. (#9)
 
 ### Removed
 
