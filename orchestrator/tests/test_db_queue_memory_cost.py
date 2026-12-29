@@ -114,8 +114,7 @@ _MIGRATED: dict[object, tuple[tuple, dict]] = {
     fq.enqueue_failure: (("windmill", 1, "u/x/y", "job-1", {"event": {}}), {}),
     fq.claim_due_failures: ((), {}),
     fq.mark_handled: ((1,), {}),
-    fq.reschedule_failure: ((1,), dict(attempts=1, next_attempt_at=_LATER, last_error="boom")),
-    fq.mark_dead: ((1,), dict(attempts=5, last_error="boom")),
+    fq.record_failed_attempt: ((1,), dict(error="boom", max_attempts=5)),
     fq.reclaim_processing: ((), {}),
     fq.list_dead: ((), {}),
     fq.queue_depth: ((), {}),
@@ -296,12 +295,6 @@ class TestClaimStatementShape:
 
 _TRANSITIONS = {
     "mark_handled": ((1,), {}, "'handled'"),
-    "reschedule_failure": (
-        (1,),
-        dict(attempts=2, next_attempt_at=_LATER, last_error="boom"),
-        "'failed'",
-    ),
-    "mark_dead": ((1,), dict(attempts=5, last_error="boom"), "'dead'"),
 }
 
 
@@ -544,12 +537,7 @@ class TestBatchIntegration:
         claimed = [r for r in fq.claim_due_failures(limit=50) if r["id"] == row["id"]]
         assert claimed and claimed[0]["status"] == "processing"
 
-        assert fq.reschedule_failure(
-            row["id"],
-            attempts=1,
-            next_attempt_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=30),
-            last_error="boom",
-        )
+        assert fq.record_failed_attempt(row["id"], error="boom", max_attempts=5)
         assert not fq.mark_handled(row["id"]), "no longer 'processing' — must not clobber"
 
         stored = self._queue_row("job-life")

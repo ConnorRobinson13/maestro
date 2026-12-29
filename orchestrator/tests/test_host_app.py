@@ -258,11 +258,8 @@ class FakeFq:
     def mark_handled(self, id: int) -> bool:
         return True
 
-    def reschedule_failure(self, id, *, attempts, next_attempt_at, last_error) -> bool:
-        return True
-
-    def mark_dead(self, id: int, *, attempts: int, last_error: str) -> bool:
-        return True
+    def record_failed_attempt(self, id, *, error, max_attempts) -> dict | None:
+        return None
 
     def reclaim_processing(self) -> int:
         return 0

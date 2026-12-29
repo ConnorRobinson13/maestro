@@ -3,9 +3,9 @@
 Covers (Step 3.5):
 - drain_once success path: claims row, calls FailureIntake.handle, marks handled, broadcasts
 - drain_once unrouted (None result): marks handled, no broadcast
-- drain_once retry/backoff: handler raises, attempts < max → reschedule with correct formula
+- drain_once retry/backoff: handler raises, attempts < max → reported to the queue, which decides
 - One-row failure does NOT abort the rest of the batch
-- Dead-letter: attempts+1 >= max_attempts → mark_dead + failure_dead_lettered broadcast
+- Dead-letter: last attempt → dead + failure_dead_lettered broadcast
 - reclaim_processing called on drainer start
 - start/stop lifecycle (idempotent)
 """
@@ -13,13 +13,12 @@ Covers (Step 3.5):
 from __future__ import annotations
 
 import asyncio
-import datetime
 import uuid as _uuid
 
 import pytest
 
 from adapters.base import FailureEvent
-from orchestrator.host.drainer import Drainer, _backoff_seconds
+from orchestrator.host.drainer import Drainer
 from orchestrator.host.events import EventHub
 from orchestrator.host.intake import FailureIntake
 
@@ -34,11 +33,8 @@ class FakeDrainerFq:
     Records every call so tests can assert on the exact transitions the drainer
     made without touching a real database.
 
-    mark_handled / mark_dead / reschedule_failure now mirror the real
-    implementation's bool return (True = updated, False = row not found in
-    status='processing', i.e. already reclaimed). Defaults to True so existing
-    tests are unaffected; individual tests can override via the
-    mark_handled_return / mark_dead_return constructor args.
+    `mark_handled_return=False` and `reclaimed=True` stand for a row that left
+    'processing' while the drainer was working on it.
     """
 
     def __init__(
@@ -46,21 +42,18 @@ class FakeDrainerFq:
         rows: list[dict] | None = None,
         *,
         mark_handled_return: bool = True,
-        mark_dead_return: bool = True,
-        reschedule_return: bool = True,
+        reclaimed: bool = False,
     ):
         # Rows returned by the first claim_due_failures call; subsequent calls
         # return [] so the drain loop terminates naturally.
         self._claim_rows = rows or []
         self._claimed = False
         self._mark_handled_return = mark_handled_return
-        self._mark_dead_return = mark_dead_return
-        self._reschedule_return = reschedule_return
+        self._reclaimed = reclaimed
 
         self.claim_calls: list[int] = []           # limit values passed
         self.mark_handled_calls: list[int] = []
-        self.reschedule_calls: list[dict] = []
-        self.mark_dead_calls: list[dict] = []
+        self.failed_calls: list[dict] = []
         self.reclaim_calls: int = 0
 
     def reclaim_processing(self) -> int:
@@ -78,17 +71,18 @@ class FakeDrainerFq:
         self.mark_handled_calls.append(id)
         return self._mark_handled_return
 
-    def reschedule_failure(
-        self, id: int, *, attempts: int, next_attempt_at: datetime.datetime, last_error: str
-    ) -> bool:
-        self.reschedule_calls.append(
-            dict(id=id, attempts=attempts, next_attempt_at=next_attempt_at, last_error=last_error)
-        )
-        return self._reschedule_return
-
-    def mark_dead(self, id: int, *, attempts: int, last_error: str) -> bool:
-        self.mark_dead_calls.append(dict(id=id, attempts=attempts, last_error=last_error))
-        return self._mark_dead_return
+    def record_failed_attempt(self, id: int, *, error: str, max_attempts: int) -> dict | None:
+        """The real queue's rule, over the claimed row. Its arithmetic is tested
+        against Postgres; here only what the drainer does with the answer is."""
+        self.failed_calls.append(dict(id=id, error=error, max_attempts=max_attempts))
+        if self._reclaimed:
+            return None
+        row = next(r for r in self._claim_rows if r["id"] == id)
+        attempts = row["attempts"] + 1
+        return {
+            **row, "attempts": attempts, "last_error": error,
+            "status": "dead" if attempts >= max_attempts else "failed",
+        }
 
     def max_stored_occurred_at(self, engine: str, *, workspace=None) -> str | None:
         return None
@@ -185,29 +179,6 @@ def _make_drainer(
 
 
 # ============================================================================ #
-# Backoff formula
-# ============================================================================ #
-
-class TestBackoffFormula:
-    """_backoff_seconds(attempts) == 30 * 2**attempts"""
-
-    def test_attempt_0(self):
-        assert _backoff_seconds(0) == pytest.approx(30.0)
-
-    def test_attempt_1(self):
-        assert _backoff_seconds(1) == pytest.approx(60.0)
-
-    def test_attempt_2(self):
-        assert _backoff_seconds(2) == pytest.approx(120.0)
-
-    def test_attempt_3(self):
-        assert _backoff_seconds(3) == pytest.approx(240.0)
-
-    def test_attempt_4(self):
-        assert _backoff_seconds(4) == pytest.approx(480.0)
-
-
-# ============================================================================ #
 # drain_once — success path
 # ============================================================================ #
 
@@ -236,8 +207,8 @@ class TestDrainOnceSuccess:
         await drainer.drain_once()
 
         assert 42 in fq.mark_handled_calls
-        assert fq.reschedule_calls == []
-        assert fq.mark_dead_calls == []
+        assert fq.failed_calls == []
+        assert fq.failed_calls == []
 
     async def test_broadcasts_failure_handled_on_success(self):
         """Successful handling → hub broadcasts 'failure_handled' event."""
@@ -305,7 +276,7 @@ class TestDrainOnceRetry:
     pytestmark = pytest.mark.asyncio
 
     async def test_handler_raises_reschedules_not_marks_handled(self):
-        """Handler exception, attempts < max → reschedule_failure, NOT mark_handled."""
+        """Handler exception, attempts < max → reported as a failed attempt, NOT handled."""
         row = _make_row(id=5, attempts=0)
         fq = FakeDrainerFq(rows=[row])
         # Agent whose handle_failure raises
@@ -316,46 +287,10 @@ class TestDrainOnceRetry:
         await drainer.drain_once()
 
         assert fq.mark_handled_calls == [], "Failed row must NOT be marked handled"
-        assert fq.mark_dead_calls == [], "Failed row with retries remaining must NOT be dead-lettered"
-        assert len(fq.reschedule_calls) == 1, "reschedule_failure must be called once"
+        assert [(c["id"], c["max_attempts"]) for c in fq.failed_calls] == [(5, 5)]
+        assert "transient" in fq.failed_calls[0]["error"]
 
-    async def test_reschedule_increments_attempts(self):
-        """reschedule_failure receives attempts = row.attempts + 1."""
-        row = _make_row(id=5, attempts=2)
-        fq = FakeDrainerFq(rows=[row])
-        agent = FakeHandlerAgent(module_id=1, raises=ValueError("oops"))
-        registry = FakeDrainerRegistry([agent])
-        drainer = _make_drainer(fq, registry, max_attempts=5)
 
-        await drainer.drain_once()
-
-        call_args = fq.reschedule_calls[0]
-        assert call_args["attempts"] == 3  # 2 + 1
-
-    async def test_backoff_formula_applied(self):
-        """next_attempt_at ≈ now + 30 * 2**new_attempts (±5 s tolerance)."""
-        row = _make_row(id=5, attempts=1)  # new_attempts will be 2
-        fq = FakeDrainerFq(rows=[row])
-        agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("fail"))
-        registry = FakeDrainerRegistry([agent])
-        drainer = _make_drainer(fq, registry, max_attempts=5)
-
-        before = datetime.datetime.now(datetime.UTC)
-        await drainer.drain_once()
-        after = datetime.datetime.now(datetime.UTC)
-
-        call_args = fq.reschedule_calls[0]
-        new_attempts = call_args["attempts"]  # == 2
-        expected_delta = 30 * (2 ** new_attempts)  # 30 * 4 = 120 s
-        actual_dt: datetime.datetime = call_args["next_attempt_at"]
-
-        # Allow ±5s to account for test timing
-        lower = before + datetime.timedelta(seconds=expected_delta - 5)
-        upper = after + datetime.timedelta(seconds=expected_delta + 5)
-        assert lower <= actual_dt <= upper, (
-            f"next_attempt_at={actual_dt.isoformat()} is outside expected window "
-            f"[{lower.isoformat()}, {upper.isoformat()}] for attempts={new_attempts}"
-        )
 
     async def test_one_row_failure_does_not_abort_batch(self):
         """Exception in one row's handler does NOT prevent other rows from being processed."""
@@ -390,7 +325,7 @@ class TestDrainOnceRetry:
         assert count == 2, "Both rows must be processed (bad row isolated)"
 
         # row_bad → reschedule (raised)
-        assert any(c["id"] == 10 for c in fq.reschedule_calls), (
+        assert any(c["id"] == 10 for c in fq.failed_calls), (
             "Bad row must be rescheduled"
         )
         # row_good → unrouted (None result) → mark_handled
@@ -406,20 +341,16 @@ class TestDrainOnceRetry:
 class TestDeadLetter:
     pytestmark = pytest.mark.asyncio
 
-    async def test_max_attempts_reached_marks_dead(self):
-        """attempts+1 >= max_attempts → mark_dead, NOT reschedule."""
-        row = _make_row(id=20, attempts=4)  # new_attempts = 5 = max_attempts
-        fq = FakeDrainerFq(rows=[row])
-        agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("final failure"))
-        registry = FakeDrainerRegistry([agent])
-        drainer = _make_drainer(fq, registry, max_attempts=5)
+    async def test_a_retry_is_not_broadcast(self):
+        """Only the last attempt is news to the operator."""
+        fq = FakeDrainerFq(rows=[_make_row(id=20, attempts=0)])
+        hub = EventHub()
+        q = hub.subscribe()
+        agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("transient"))
 
-        await drainer.drain_once()
+        await _make_drainer(fq, FakeDrainerRegistry([agent]), hub).drain_once()
 
-        assert len(fq.mark_dead_calls) == 1, "Row must be dead-lettered at max_attempts"
-        assert fq.mark_dead_calls[0]["id"] == 20
-        assert fq.mark_dead_calls[0]["attempts"] == 5, "the last attempt counts too (#6)"
-        assert fq.reschedule_calls == [], "Dead-lettered row must NOT be rescheduled"
+        assert q.empty()
 
     async def test_max_attempts_broadcasts_failure_dead_lettered(self):
         """Dead-letter path → hub broadcasts 'failure_dead_lettered'."""
@@ -474,31 +405,7 @@ class TestDeadLetter:
         assert data["runnable_ref"] == "u/some/script"
         assert data["attempts"] == 5  # new_attempts
 
-    async def test_exactly_at_max_attempts_triggers_dead_letter(self):
-        """Boundary: new_attempts == max_attempts exactly → dead-letter."""
-        row = _make_row(id=30, attempts=2)  # new_attempts = 3 = max
-        fq = FakeDrainerFq(rows=[row])
-        agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("error"))
-        registry = FakeDrainerRegistry([agent])
-        drainer = _make_drainer(fq, registry, max_attempts=3)
 
-        await drainer.drain_once()
-
-        assert len(fq.mark_dead_calls) == 1
-        assert fq.reschedule_calls == []
-
-    async def test_one_below_max_still_reschedules(self):
-        """new_attempts = max_attempts - 1 → reschedule, NOT dead-letter."""
-        row = _make_row(id=31, attempts=1)  # new_attempts = 2, max = 3
-        fq = FakeDrainerFq(rows=[row])
-        agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("error"))
-        registry = FakeDrainerRegistry([agent])
-        drainer = _make_drainer(fq, registry, max_attempts=3)
-
-        await drainer.drain_once()
-
-        assert len(fq.reschedule_calls) == 1
-        assert fq.mark_dead_calls == []
 
 
 # ============================================================================ #
@@ -548,13 +455,11 @@ class TestReclaimOnStart:
 
 
 # ============================================================================ #
-# Item 6 — bool-return handling (FIX F: mark_handled / mark_dead return False
-# when the row was concurrently reclaimed; drainer must suppress the broadcast)
+# A row reclaimed while it was being handled — the drainer must stay quiet
 # ============================================================================ #
 
 class TestBoolReturnHandling:
-    """mark_handled/mark_dead returning False (row already reclaimed) must
-    suppress the corresponding WS broadcast so operators don't see phantom events.
+    """A row that is no longer ours when we report back must suppress the corresponding WS broadcast so operators don't see phantom events.
     """
 
     pytestmark = pytest.mark.asyncio
@@ -598,10 +503,10 @@ class TestBoolReturnHandling:
         # the DB guard rejected it (row not in status='processing').
         assert 71 in fq.mark_handled_calls
 
-    async def test_mark_dead_false_suppresses_failure_dead_lettered_broadcast(self):
-        """mark_dead returns False (row reclaimed before dead-letter) → NO broadcast."""
+    async def test_a_reclaimed_row_is_not_announced_dead(self):
+        """row reclaimed before dead-letter → NO broadcast."""
         row = _make_row(id=72, attempts=4)  # will hit max_attempts=5
-        fq = FakeDrainerFq(rows=[row], mark_dead_return=False)
+        fq = FakeDrainerFq(rows=[row], reclaimed=True)
         hub = EventHub()
         q = hub.subscribe()
         agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("final"))
@@ -619,21 +524,10 @@ class TestBoolReturnHandling:
 
         types = [e["type"] for e in events]
         assert "failure_dead_lettered" not in types, (
-            f"When mark_dead returns False (row reclaimed), "
+            f"When the row was reclaimed, "
             f"drainer must NOT broadcast 'failure_dead_lettered'. Got: {types!r}"
         )
 
-    async def test_mark_dead_false_still_records_the_call(self):
-        """mark_dead is still called even when it returns False."""
-        row = _make_row(id=73, attempts=4)
-        fq = FakeDrainerFq(rows=[row], mark_dead_return=False)
-        agent = FakeHandlerAgent(module_id=1, raises=RuntimeError("x"))
-        registry = FakeDrainerRegistry([agent])
-        drainer = _make_drainer(fq, registry, max_attempts=5)
-
-        await drainer.drain_once()
-
-        assert any(c["id"] == 73 for c in fq.mark_dead_calls)
 
     async def test_failure_dead_lettered_payload_matches_serialize_failure_row(self):
         """failure_dead_lettered WS payload must match the serialize.failure_row shape.
