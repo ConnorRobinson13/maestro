@@ -66,6 +66,7 @@ DRAFT_SOURCE_MAX_CHARS = 12000        # source shown for editing (needs it whole
 FIX_SKETCH_MAX_CHARS = 4000           # the diagnosis's natural-language fix
 HISTORY_ERROR_MAX_CHARS = 200         # per run-history row
 MEMORY_ITEM_MAX_CHARS = 300           # per recalled memory row (diagnose)
+CONVERSE_RUN_MAX_CHARS = 2000  # the outcome of a run this message asked for
 CONVERSE_MEMORY_ITEM_MAX_CHARS = 200  # per recalled memory row (converse)
 
 _NONCE_BYTES = 8
@@ -205,13 +206,17 @@ def converse_prompt(
     message: str,
     history: Sequence[Any] = (),
     recalled: Sequence[dict] = (),
+    run: str = "",
     global_context: str = "",
     nonce: str | None = None,
 ) -> Prompt:
     """The Converse verb's prompt: answer the operator's question about the
     Module, grounded in its recent runs and memory.
 
-    Fences everything the Module produced — run history and recalled memory —
+    `run` is what came of running the runnable for this message, if it was.
+
+    Fences everything the Module produced — run history, recalled memory and
+    the run's outcome —
     on the same terms as Diagnose. The operator's `message` stays outside the
     fences by design: it is the request from the authenticated principal, not
     data to analyse (see the module docstring's trust model).
@@ -224,6 +229,13 @@ def converse_prompt(
         with_kind=False,
         empty="(no memory)",
     )
+    run_block = (
+        "The runnable was started for this message. What came of it (untrusted). "
+        "Tell the operator:\n"
+        f"{fence('RUN', run[:CONVERSE_RUN_MAX_CHARS], nonce)}\n\n"
+        if run
+        else ""
+    )
     text = (
         f"You operate runnable {runnable_ref}.\n\n"
         + _FENCE_NOTICE.format(nonce=nonce)
@@ -231,6 +243,7 @@ def converse_prompt(
         + _operator_context_block(global_context, nonce)
         + f"Recent runs (untrusted):\n{fence('HISTORY', hist, nonce)}\n\n"
         f"Relevant memory (untrusted):\n{fence('MEMORY', mem, nonce)}\n\n"
+        + run_block
         + _TRUSTED_REQUEST_INTRO
         + f"\n\nUser: {message}\n\n"
         "Reply concisely."

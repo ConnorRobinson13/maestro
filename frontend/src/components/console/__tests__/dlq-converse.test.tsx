@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import MaestroConsole from "../MaestroConsole";
@@ -105,6 +105,7 @@ function converseResult(overrides: Partial<ConverseResult> = {}): ConverseResult
     zone: "green",
     reply: "The failures cluster around a single flaky upstream feed — I've drafted a guard for it.",
     invoked: null,
+    not_invoked: null,
     ...overrides,
   };
 }
@@ -234,17 +235,40 @@ describe("converse", () => {
     expect(screen.getByText("Off — read-only replies only.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Allow invoke"));
-    expect(await screen.findByText("On — the agent may run this runnable this turn.")).toBeInTheDocument();
+    expect(await screen.findByText("On — your next message runs this script. Put arguments in it as JSON.")).toBeInTheDocument();
 
     sendMessage("go ahead and run it");
 
     expect(await screen.findByText(converseResult().reply)).toBeInTheDocument();
     expect(converse).toHaveBeenCalledWith(7, "go ahead and run it", true);
+
+    // One message, one run: the next is read-only unless it is turned on again.
+    expect(screen.getByText("Off — read-only replies only.")).toBeInTheDocument();
+    sendMessage("and now?");
+    await waitFor(() => expect(converse).toHaveBeenLastCalledWith(7, "and now?", false));
+  });
+
+  it("turning it on for a module does not carry to the next visit", async () => {
+    await openModuleChat();
+    fireEvent.click(screen.getByText("Allow invoke"));
+    fireEvent.click(screen.getByText("Back to fleet"));
+    fireEvent.click(await screen.findByText("news-digest"));
+    expect(await screen.findByText("Off — read-only replies only.")).toBeInTheDocument();
+  });
+
+  it("says when a run failed, and why one did not start", async () => {
+    await openModuleChat();
+    converse.mockResolvedValueOnce(converseResult({ reply: "one", invoked: { run_id: "j", success: false, error: "HTTP 500" } }));
+    sendMessage("run it");
+    expect(await screen.findByText("invoked the runnable — the run failed")).toBeInTheDocument();
+    converse.mockResolvedValueOnce(converseResult({ reply: "two", not_invoked: "the arguments are not valid JSON" }));
+    sendMessage("run {x}");
+    expect(await screen.findByText(/not run — the arguments are not valid JSON/)).toBeInTheDocument();
   });
 
   it("renders an invoked marker when ConverseResult.invoked is set", async () => {
     await openModuleChat();
-    converse.mockResolvedValue(converseResult({ invoked: { run_id: "run_123", success: true } }));
+    converse.mockResolvedValue(converseResult({ invoked: { run_id: "run_123", success: true, error: null } }));
 
     sendMessage("run it");
 

@@ -16,16 +16,12 @@ import { FocusInput, HoverButton, Icon } from "./ui";
 import { RichText } from "./richtext";
 import { actionErrorText, MONO } from "./shared";
 
-/** A single Converse turn. `invoked` mirrors `ConverseResult.invoked` — a
- * non-null value means the agent actually ran the runnable this turn, and is
- * rendered as a distinct marker under the reply. `zone` is the governance
- * zone the verb ran under (U-17: surfaced inline on the invoke marker).
- * `invokeAllowed` records whether the turn PERMITTED invoking, so read-only
- * turns are explained rather than silent. `error` marks a chat-level (not
- * row-scoped) failure bubble with a retry affordance. `sid` (stream id) tags a
- * freshly-arrived live agent reply so it can be typewriter-revealed exactly
- * once; rehydrated history carries no `sid` and renders instantly. */
-interface ChatMsg { role: string; text: string; invoked?: boolean; zone?: WireZone; invokeAllowed?: boolean; error?: boolean; retryText?: string; sid?: number }
+/** A single Converse turn. `invoked` means the turn ran the script: "ok", "failed",
+ * "unknown" when the engine stopped answering, or "past" for a run read back from
+ * history. `notInvoked` is why a run that was asked for did not start.
+ * `invokeAllowed` is false on a read-only turn. `error` marks a failed turn, with
+ * a retry. `sid` tags a fresh reply so it is typed out once; history has none. */
+interface ChatMsg { role: string; text: string; invoked?: "ok" | "failed" | "unknown" | "past"; notInvoked?: string; zone?: WireZone; invokeAllowed?: boolean; error?: boolean; retryText?: string; sid?: number }
 
 /** The greeting a module's converse thread starts from. A module with no
  * in-session messages yet shows exactly this — never another module's thread.
@@ -63,7 +59,10 @@ export function useConverse(moduleId: number | null, visit: number): Converse {
   const [chatInput, setChatInput] = useState("");
   // Governance surface: OFF by default — the agent replies read-only unless
   // the operator explicitly opts a turn into letting it invoke the runnable.
-  const [allowInvoke, setAllowInvoke] = useState(false);
+  // It holds for one message and one visit: it turns itself off on sending, and
+  // cannot be left on to run another Module's script.
+  const [armedFor, setArmedFor] = useState<number | null>(null);
+  const allowInvoke = armedFor === visit;
   const [chatPending, setChatPending] = useState(false);
   // Typewriter reveal: `streamKey` names the single agent reply currently being
   // revealed (matched against a message's `sid`); it's cleared when the reveal
@@ -84,6 +83,7 @@ export function useConverse(moduleId: number | null, visit: number): Converse {
       setChatByModule((m) => ({ ...m, [mid]: [...(m[mid] ?? CHAT_SEED), msg] }));
     append({ role: "user", text: v });
     setChatInput("");
+    setArmedFor(null);
     setChatPending(true);
     try {
       const result = await api.converse(mid, v, allowInvoke);
@@ -91,7 +91,9 @@ export function useConverse(moduleId: number | null, visit: number): Converse {
       // bubble mounts with its reveal already active (no whole-then-reanimate
       // flash on first paint).
       const sid = (streamSeq.current += 1);
-      append({ role: "agent", text: result.reply, invoked: !!result.invoked, zone: result.zone, invokeAllowed: allowInvoke, sid });
+      const run = result.invoked;
+      const invoked = !run ? undefined : run.success === null ? "unknown" : run.success ? "ok" : "failed";
+      append({ role: "agent", text: result.reply, invoked, notInvoked: result.not_invoked ?? undefined, zone: result.zone, invokeAllowed: allowInvoke, sid });
       setStreamKey(sid);
     } catch (err) {
       append({ role: "agent", text: actionErrorText(err), error: true, retryText: v });
@@ -123,7 +125,7 @@ export function useConverse(moduleId: number | null, visit: number): Converse {
             // No zone claim on historical invokes — the persisted payload
             // doesn't carry one, and defaulting to green would misstate
             // governance. The marker renders without a zone chip (review fix).
-            if (p.invoked === true) history.push({ role: "agent", text: e.summary ?? "invoked the runnable", invoked: true });
+            if (p.invoked === true) history.push({ role: "agent", text: e.summary ?? "invoked the runnable", invoked: "past" });
           }
           if (history.length === 0) return m; // keep the lazy CHAT_SEED default
           return { ...m, [mid]: [...CHAT_SEED, ...history] };
@@ -137,7 +139,7 @@ export function useConverse(moduleId: number | null, visit: number): Converse {
     input: chatInput,
     setInput: setChatInput,
     allowInvoke,
-    toggleInvoke: useCallback(() => setAllowInvoke((v) => !v), []),
+    toggleInvoke: useCallback(() => setArmedFor((v) => (v === visit ? null : visit)), [visit]),
     pending: chatPending,
     send: useCallback((text: string) => { void sendMessage(text); }, [sendMessage]),
     streamKey,
@@ -260,6 +262,13 @@ function StreamingText({ text, active, onDone }: { text: string; active: boolean
   return <RichText text={!active || shown >= text.length ? text : text.slice(0, shown)} />;
 }
 
+const RUN_LABEL: Record<NonNullable<ChatMsg["invoked"]>, string> = {
+  ok: "invoked the runnable",
+  past: "invoked the runnable",
+  failed: "invoked the runnable — the run failed",
+  unknown: "invoked the runnable — no answer yet, it may still be running",
+};
+
 function ChatBubble({ m, onRetry, size, stream, onStreamDone }: { m: ChatMsg; onRetry: (text: string) => void; size: "lg" | "sm"; stream?: boolean; onStreamDone?: () => void }) {
   const isUser = m.role === "user";
   const lg = size === "lg";
@@ -283,10 +292,13 @@ function ChatBubble({ m, onRetry, size, stream, onStreamDone }: { m: ChatMsg; on
       </div>
       {m.invoked && (
         <div style={{ fontFamily: MONO, display: "flex", alignItems: "center", gap: "6px", fontSize: "var(--text-2xs)", color: "var(--ink)" }}>
-          <Icon paths={["M13 2 3 14h7l-1 8 10-12h-7z"]} size={11} stroke="var(--good)" width={2} />
-          invoked the runnable
+          <Icon paths={["M13 2 3 14h7l-1 8 10-12h-7z"]} size={11} stroke={m.invoked === "failed" ? "var(--bad)" : m.invoked === "unknown" ? "var(--warn)" : "var(--good)"} width={2} />
+          {RUN_LABEL[m.invoked]}
           {invokeZone && <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600, letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", padding: "1px 7px", background: "var(--ground-raised)", border: `1px solid ${invokeZone.c}`, color: "var(--ink)" }}>{invokeZone.label} zone</span>}
         </div>
+      )}
+      {m.notInvoked && (
+        <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink)" }}>not run — {m.notInvoked}</div>
       )}
       {!m.invoked && !isUser && !m.error && m.invokeAllowed === false && (
         <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>read-only turn — invoke was not permitted (Allow invoke is off)</div>
@@ -315,7 +327,7 @@ function AllowInvokeToggle({ on, onClick }: { on: boolean; onClick: () => void }
     <HoverButton onClick={onClick} aria-pressed={on} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "9px 16px", background: "none", border: "none", borderTop: "1px solid var(--rule)", cursor: "pointer", font: "inherit", textAlign: "left" }}>
       <div style={{ minWidth: 0 }}>
         <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600, color: "var(--ink)" }}>Allow invoke</div>
-        <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "1px" }}>{on ? "On — the agent may run this runnable this turn." : "Off — read-only replies only."}</div>
+        <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "1px" }}>{on ? "On — your next message runs this script. Put arguments in it as JSON." : "Off — read-only replies only."}</div>
       </div>
       <span style={{ width: "32px", height: "17px", background: on ? "var(--ink)" : "var(--ink-faint)", flex: "none", padding: "2px", transition: "background 140ms" }}>
         <span style={{ display: "block", width: "13px", height: "13px", background: "var(--ground-raised)", transform: on ? "translateX(15px)" : "translateX(0)", transition: "transform 140ms" }} />

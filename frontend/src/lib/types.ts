@@ -221,7 +221,10 @@ export interface ConverseResult {
   verb: "converse";
   zone: Zone;
   reply: string;
-  invoked: Record<string, unknown> | null;
+  /** The run this message started. `success` is null if the engine stopped answering. */
+  invoked: { run_id: string; success: boolean | null; error: string | null } | null;
+  /** Why a run that was asked for did not start. */
+  not_invoked: string | null;
 }
 
 /** Diagnosis — `serialize.diagnosis_out`. */

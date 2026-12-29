@@ -31,11 +31,6 @@ the loop can't close it unattended. Everything it depends on is already shipped.
 jobs, so a flow that must actually *run* needs worker tags fixed first. `docs/V1_ACCEPTANCE.md` §0.4 is
 the preflight that catches this before it strands the session.
 
-**One decision** waiting on Connor:
-
-- The chat's Allow invoke switch does nothing
-  ([#29](https://github.com/ConnorRobinson13/maestro/issues/29)).
-
 **On the next deploy**, run `python -m maestro.migrate`: `014` and `015` are new.
 
 ## Standing constraints

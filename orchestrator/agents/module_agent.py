@@ -483,13 +483,34 @@ class ModuleAgent:
     ) -> dict:
         """Natural-language entry point to the Module.
 
-        Read-only by default. `allow_invoke=True` lets the agent run the runnable
-        (Converse's INVOKE capability) — still Green because invoking is a normal
-        operation of the Module, not a source change. Source changes always go
-        through Propose/Apply, never here.
+        Read-only by default. With `allow_invoke` the runnable is run first, once,
+        and the reply is about what came of it. The operator's switch decides that
+        and the model never does: no text it reads can start a run. Arguments are
+        the JSON object in the message, if there is one (`run_args`).
 
-        Uses the CHEAP tier (hot path, §4.2).
+        Still Green, because a run is a normal operation of the Module, not a
+        source change. Those only go through Propose/Apply. Uses the CHEAP tier
+        (hot path, §4.2).
+
+        `invoked` in the answer is the run, or None. `not_invoked` says why a run
+        that was asked for did not start.
         """
+        invoked: dict | None = None
+        not_invoked: str | None = None
+        outcome = ""
+        if allow_invoke:
+            try:
+                args = run_args(message)
+            except ValueError as exc:
+                not_invoked = str(exc)
+            else:
+                run = await self.invoke(args)
+                if run["supported"]:
+                    invoked = {k: run[k] for k in ("run_id", "success", "error")}
+                    outcome = _run_outcome(run)
+                else:
+                    not_invoked = run["reason"]
+
         history = await self._safe_history(limit=5)
         recalled = await asyncio.to_thread(self._recall, message)
         prompt = converse_prompt(
@@ -497,15 +518,17 @@ class ModuleAgent:
             message=message,
             history=history,
             recalled=recalled,
+            run=outcome,
             global_context=self._global_context(),
         )
-        reply = await self.model.ask("converse", prompt, max_tokens=600)
-
-        invoked: dict | None = None
-        if allow_invoke and self._has(Capability.INVOKE):
-            # The host decides whether a message warrants an invoke and passes
-            # allow_invoke; we expose the capability but keep it opt-in.
-            pass  # actual invoke is triggered via invoke() below, kept explicit
+        try:
+            reply = await self.model.ask("converse", prompt, max_tokens=600)
+        except Exception as exc:  # noqa: BLE001 — see below
+            if invoked is None:
+                raise
+            # The run happened. An error here would hide that and invite a second.
+            log.warning("[%s] converse: no reply after a run: %s", self.name, type(exc).__name__)
+            reply = "The model did not answer, so here is the run itself.\n\n" + outcome
 
         self.db.append_event(
             module_id=self.module_id,
@@ -521,23 +544,36 @@ class ModuleAgent:
             "zone": Zone.GREEN,
             "reply": reply,
             "invoked": invoked,
+            "not_invoked": not_invoked,
         }
 
     async def invoke(self, args: dict | None = None) -> dict:
         """Run this Module's runnable (Converse's INVOKE). Green — running a
-        runnable is a normal op, not a source change. Degrades if unsupported."""
+        runnable is a normal op, not a source change. Degrades if unsupported.
+
+        `success` is None when the engine stopped answering: the run may have
+        started, and may still be going.
+        """
         if not self._has(Capability.INVOKE):
             return {"verb": "invoke", "zone": Zone.GREEN, "supported": False,
                     "reason": f"{self.engine_adapter_name} has no INVOKE capability"}
-        rec = await self.adapter.invoke(self.runnable, args or {})
+        run: dict = {"run_id": "", "success": None, "error": None, "result": None}
+        try:
+            rec = await self.adapter.invoke(self.runnable, args or {})
+            run = {"run_id": rec.id, "success": rec.success,
+                   "error": rec.error, "result": rec.result}
+        except Exception as exc:  # noqa: BLE001 — e.g. the read timeout on a long run
+            # §4.3: the type only. The error itself can hold a credential.
+            run["error"] = (
+                f"no answer from the engine ({type(exc).__name__}); it may still be running"
+            )
         self.db.append_event(
             module_id=self.module_id,
             kind="conversation",
-            payload={"invoked": True, "success": rec.success, "run_id": rec.id},
+            payload={"invoked": True, "success": run["success"], "run_id": run["run_id"]},
             summary=f"invoked {self.runnable_ref}",
         )
-        return {"verb": "invoke", "zone": Zone.GREEN, "supported": True,
-                "success": rec.success, "run_id": rec.id, "error": rec.error}
+        return {"verb": "invoke", "zone": Zone.GREEN, "supported": True, **run}
 
     # ===================================================================== #
     # VERB 4 — PROPOSE  (Green; drafting a change is safe)
@@ -1456,6 +1492,32 @@ def _unified_diff(old: str, new: str, ref: str) -> str:
             tofile=f"b/{ref}",
         )
     )
+
+
+def run_args(message: str) -> dict:
+    """The arguments for a run: the JSON object in the operator's message.
+
+    None means a run without any. Braces that are not valid JSON raise: running
+    without the arguments someone tried to give would be the wrong run.
+    """
+    start = message.find("{")
+    if start < 0:
+        return {}
+    try:
+        args, end = json.JSONDecoder().raw_decode(message, start)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"the arguments are not valid JSON: {exc.msg}") from None
+    if "{" in message[end:]:
+        raise ValueError("the message holds more than one set of arguments")
+    return args
+
+
+def _run_outcome(run: dict) -> str:
+    if run["success"]:
+        return f"The run succeeded. Result:\n{json.dumps(run['result'], default=str)}"
+    if run["success"] is None:
+        return f"Outcome unknown: {run['error']}"
+    return f"The run failed: {run['error']}"
 
 
 def _strip_fences(text: str) -> str:
