@@ -21,7 +21,7 @@ New engines = new files here, nothing else.
 | `get_source` | Diagnose/Propose | `GET scripts/get/p/{path}` |
 | `invoke` | Converse | `POST jobs/run_wait_result/p/{path}` |
 | `write_source` | Apply | `POST scripts/create` (`parent_hash` = native versioning) |
-| `list_runnables` | onboarding | `GET scripts/list` + `GET flows/list` |
+| `list_runnables` | onboarding | `GET scripts/list` (flows are left out: they cannot be read) |
 
 ## Graceful degradation
 Subclasses override only the methods their engine backs. `capabilities()`

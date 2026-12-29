@@ -18,7 +18,15 @@ npm run dev                  # http://localhost:3000
 
 The orchestrator host must be running (docker-compose publishes it on `:8002`).
 
-## Plumbing — `src/lib/` (already wired; UI is built on top)
+## Console — `src/components/console/`
+
+`MaestroConsole.tsx` is the frame: navigation, the masthead and what outlives a
+screen. Each screen in `screens/` owns its own state and starts fresh when opened.
+`session.tsx` holds the live socket and writes in flight, `converse.tsx` the chat.
+
+Checks: `npm test`, `npm run lint`, `npm run build`.
+
+## Plumbing — `src/lib/`
 
 | File | What it gives you |
 | --- | --- |
@@ -37,12 +45,9 @@ const modules = await listModules();
 useMaestroEvents((e) => { if (e.type === "proposal_applied") refetch(); });
 ```
 
-### Endpoint coverage
+### Endpoints and auth
 
-Read: `health`, `listModules`, `getModule`, `listEvents`, `listProposals`,
-`getProposal`, `listDlq`.
-Write (operator-gated): `approveProposal`, `rejectProposal`, `rollbackProposal`,
-`converse`, `replayDlq`, `reloadRegistry`.
+Every host endpoint the console uses has one typed function in `api.ts`.
 
 Write endpoints attach `Authorization: Bearer <token>` when a token is set
 (`setOperatorToken`, persisted in `localStorage`) — match the host's

@@ -152,5 +152,6 @@ and reversible) fix, all operated from the cockpit.
   fully containerized compose stack that auto-applies migrations on `up`, a
   self-hosting runbook (`docs/DEPLOY.md`), and an atomic backup script + timer.
 
-[Unreleased]: https://github.com/ConnorRobinson13/maestro/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ConnorRobinson13/maestro/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/ConnorRobinson13/maestro/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/ConnorRobinson13/maestro/releases/tag/v0.1.0

@@ -11,8 +11,8 @@ This package folds the two legacy runners (`orchestrator/main.py` +
     `FailureEvent` and routing both through the same `routing.resolve_failure`;
   * exposes the clean read/approval HTTP contract the frontend consumes (§7);
   * enforces the governance gate at the approval boundary: nothing writes to an
-    engine unless an explicit approval routes through
-    `core.proposals.ProposalLifecycle.apply(..., approved=True)`.
+    engine without an operator's approval, except a green-impact fix on a
+    Module the operator has set to green.
 
 Everything is dependency-injected (registry/loader, normalisation, route
 handlers) so the host is unit-testable with a fake adapter/db/compute — no

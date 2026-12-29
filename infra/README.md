@@ -31,7 +31,9 @@ python -m maestro.migrate --status   # from the repo root, read-only
 | postgres | 5432 | PostgreSQL 16 + pgvector (`maestro` + `windmill` DBs) |
 | windmill | 8000 | Windmill engine (UI + API + workers, NATIVE_MODE) |
 | ollama | 11434 | Local LLM inference (GPU) |
-| ntfy | 2586 | Push notifications |
+| ntfy | 2586 | Push notifications (nothing sends to it yet) |
+| prometheus | 9090 | Scrapes the host's `/metrics` |
+| grafana | 3002 | Dashboards |
 
 The cockpit frontend is not containerized — run it from `frontend/` with
 `npm run dev` (dev) and point it at the host on :8002.

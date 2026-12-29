@@ -26,7 +26,7 @@ The systemd units assume the repo lives at **`/opt/maestro`**. Either clone it
 there or symlink your working checkout:
 
 ```bash
-sudo ln -s ~/development/project_ironman /opt/maestro   # [!] operator
+sudo ln -s "$PWD" /opt/maestro   # [!] operator
 ```
 
 ## 2 · Secrets — `infra/.env`
@@ -72,8 +72,8 @@ docker ps --filter name=infra- --format '{{.Names}}\t{{.Status}}'   # (healthy) 
    `X-Maestro-Secret: <MAESTRO_WEBHOOK_SECRET>`. (The 30s watch poll is the
    backstop if you skip this.)
 4. Note (NATIVE_MODE): the stack runs Windmill with `NATIVE_MODE: "true"` —
-   native workers execute quick scripts; if you add heavyweight flows that
-   need full workers, adjust `NUM_WORKERS`/worker groups in Windmill.
+   native workers cannot run Python. Set `WINDMILL_NATIVE_MODE=false` in `.env`
+   if Windmill should run Python scripts, including runs started from the chat.
 
 ## 5 · Cockpit (frontend)
 

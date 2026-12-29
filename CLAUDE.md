@@ -47,7 +47,7 @@ uvicorn orchestrator.host.main:app --port 8002
 
 ## Layout
 
-`adapters/` engine adapters · `maestro/` data layer · `orchestrator/` the FastAPI agent **host** (`host/` app + `core/` + per-Module `agents/`) · `memory/` pgvector memory · `frontend/` the cockpit · `automations/` the author's personal Windmill flows (examples, not product)
+`adapters/` engine adapters · `maestro/` data layer · `orchestrator/` the FastAPI agent **host** (`host/` app + `core/` + per-Module `agents/`) · `memory/` pgvector memory · `frontend/` the cockpit
 
 ---
 
