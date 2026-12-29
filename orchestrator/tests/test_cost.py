@@ -18,13 +18,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from adapters.base import ApplyResult, Capability, EngineAdapter, FailureEvent, Runnable, Source
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
-from orchestrator.agents.module_agent import ModuleAgent, _llm_meta
+from orchestrator.agents.metered import usage
+from orchestrator.agents.module_agent import Diagnosis, ModuleAgent
 from orchestrator.host.app import HostDeps, create_app
 from orchestrator.host.events import EventHub
 
@@ -148,50 +151,41 @@ def _event(err="KeyError"):
 class TestCostRecording:
     pytestmark = pytest.mark.asyncio
 
-    async def test_diagnose_records_llm_on_diagnosis_event(self):
+    @pytest.mark.parametrize("verb", ["diagnose", "converse", "propose"])
+    async def test_every_verb_records_each_call_once(self, verb):
         agent, db = _agent(OLLAMA)
-        await agent.diagnose(_event())
-        diag = [e for e in db.events if e["kind"] == "diagnosis"]
-        assert len(diag) == 1
-        llm = diag[0]["payload"]["llm"]
-        assert llm["verb"] == "diagnose"
-        assert llm["cost_usd"] == 0.0
-        assert llm["input_tokens"] == 120 and llm["output_tokens"] == 45
-        assert llm["model"] == "qwen2.5-coder"
-        # One llm-bearing event per complete() call, so a SUM over
-        # payload->'llm' never double-counts (and never misses a call).
-        assert len(db.events_with_llm()) == agent.compute.calls
+        run = {
+            "diagnose": lambda: agent.diagnose(_event()),
+            "converse": lambda: agent.converse("why did it fail?"),
+            "propose": lambda: agent.propose(Diagnosis("boom", "s", "guard", 0.7)),
+        }[verb]
 
-    async def test_converse_records_llm_on_conversation_event(self):
-        agent, db = _agent(OLLAMA)
-        await agent.converse("why did it fail?")
-        conv = [e for e in db.events if e["kind"] == "conversation"]
-        assert len(conv) == 1
-        llm = conv[0]["payload"]["llm"]
-        assert llm["verb"] == "converse"
-        assert llm["input_tokens"] == 120
-        assert len(db.events_with_llm()) == agent.compute.calls
+        await run()
 
-    async def test_propose_records_llm_on_dedicated_event(self):
-        agent, db = _agent(OLLAMA)
-        diag = await agent.diagnose(_event())
-        db.events.clear()          # isolate the propose call's recording
-        agent.compute.calls = 0    # ...and its call count
-        await agent.propose(diag)
-        with_llm = db.events_with_llm()
-        assert len(with_llm) == agent.compute.calls, (
-            "propose must record one llm event per complete() call"
-        )
-        assert with_llm, "propose must make at least one llm call"
-        rec = with_llm[0]
-        assert rec["kind"] == "health"  # reuses an existing enum value, no migration
-        assert rec["payload"]["llm"]["verb"] == "propose"
-        assert rec["payload"].get("llm_call") is True
+        records = db.events_with_llm()
+        assert len(records) == agent.model.compute.calls > 0
+        record = records[0]
+        assert record["kind"] == "health"  # reuses an existing enum value, no migration
+        assert record["payload"]["llm_call"] is True, "kept off the operator timeline"
+        llm = record["payload"]["llm"]
+        assert (llm["verb"], llm["model"]) == (verb, "qwen2.5-coder")
+        assert (llm["input_tokens"], llm["output_tokens"], llm["cost_usd"]) == (120, 45, 0.0)
+
+    def test_nothing_else_calls_a_model(self):
+        """The records are complete only while this is the one way to a model."""
+        repo = Path(__file__).resolve().parents[2]
+        callers = {
+            str(f.relative_to(repo))
+            for f in (repo / "orchestrator").rglob("*.py")
+            if "tests" not in f.parts
+            and re.search(r"\.complete\b", f.read_text())
+        }
+        assert callers == {"orchestrator/agents/metered.py"}
 
     async def test_claude_records_priced_cost(self):
         agent, db = _agent(CLAUDE)
         await agent.diagnose(_event())
-        llm = [e for e in db.events if e["kind"] == "diagnosis"][0]["payload"]["llm"]
+        llm = db.events_with_llm()[0]["payload"]["llm"]
         assert llm["cost_usd"] == pytest.approx(0.0123)
         assert llm["model"] == "claude-sonnet"
 
@@ -212,7 +206,7 @@ class TestCostRecording:
 
 
 def test_llm_meta_shape():
-    meta = _llm_meta(CLAUDE, "diagnose", Tier.STRONG)
+    meta = usage(CLAUDE, "diagnose", Tier.STRONG)
     assert set(meta) == {
         "verb", "tier", "model", "input_tokens", "output_tokens",
         "cost_usd", "duration_ms",
@@ -397,13 +391,13 @@ class TestCostSummaryThrowawayDB:
         )
         mdb.append_event(
             module_id=mod["id"], kind="diagnosis",
-            payload={"llm": _llm_meta(CLAUDE, "diagnose", "strong")},
+            payload={"llm": usage(CLAUDE, "diagnose", "strong")},
             summary="itest",
         )
         # Propose-style telemetry event: counted by cost_summary…
         mdb.append_event(
             module_id=mod["id"], kind="health",
-            payload={"llm": _llm_meta(CLAUDE, "propose", "strong"), "llm_call": True},
+            payload={"llm": usage(CLAUDE, "propose", "strong"), "llm_call": True},
             summary="llm call — propose",
         )
         summary = mdb.cost_summary()
@@ -420,7 +414,7 @@ class TestCostSummaryThrowawayDB:
         )
         mdb.append_event(
             module_id=arch["id"], kind="diagnosis",
-            payload={"llm": _llm_meta(CLAUDE, "diagnose", "strong")},
+            payload={"llm": usage(CLAUDE, "diagnose", "strong")},
             summary="itest-archived",
         )
         before = mdb.cost_summary()["total"]

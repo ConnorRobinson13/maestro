@@ -266,7 +266,7 @@
     },
     "/costs": {
       "get": {
-        "description": "Per-Module + fleet-total LLM spend, summed from event payloads.\n\nEvery ComputeProvider.complete() call is recorded on an event under\npayload['llm']; this SUMs those JSONB fields per Module (and totals the\nfleet). `?since=<ISO-8601>` optionally windows to recent spend. Open\nread surface, matching /modules and /costs' sibling cockpit reads.",
+        "description": "Per-Module + fleet-total LLM spend, summed from event payloads.\n\nEvery model call is recorded on an event under\npayload['llm']; this SUMs those JSONB fields per Module (and totals the\nfleet). `?since=<ISO-8601>` optionally windows to recent spend. Open\nread surface, matching /modules and /costs' sibling cockpit reads.",
         "operationId": "costs_costs_get",
         "parameters": [
           {

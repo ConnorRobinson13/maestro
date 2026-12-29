@@ -400,7 +400,7 @@ def create_app(deps: HostDeps) -> FastAPI:
     async def costs(since: str | None = None):
         """Per-Module + fleet-total LLM spend, summed from event payloads.
 
-        Every ComputeProvider.complete() call is recorded on an event under
+        Every model call is recorded on an event under
         payload['llm']; this SUMs those JSONB fields per Module (and totals the
         fleet). `?since=<ISO-8601>` optionally windows to recent spend. Open
         read surface, matching /modules and /costs' sibling cockpit reads.

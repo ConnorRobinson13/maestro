@@ -54,7 +54,7 @@ from adapters.base import (  # noqa: E402
     RunnableNotFound,
     Source,
 )
-from orchestrator.agents.compute import ComputeProvider, Tier  # noqa: E402
+from orchestrator.agents.compute import ComputeProvider  # noqa: E402
 from orchestrator.agents.gate import BLOCKED, GateDecision, gate_apply  # noqa: E402
 from orchestrator.agents.impact import (  # noqa: E402
     UNCLASSIFIED_ZONE,
@@ -63,6 +63,7 @@ from orchestrator.agents.impact import (  # noqa: E402
     classify_impact,
     effective_zone,
 )
+from orchestrator.agents.metered import MeteredModel  # noqa: E402
 from orchestrator.agents.prompts import (  # noqa: E402
     converse_prompt,
     diagnose_prompt,
@@ -341,7 +342,6 @@ class ModuleAgent:
         self.apply_zone = (module.get("apply_zone") or Zone.YELLOW)
 
         self.adapter = adapter
-        self.compute = compute
         self.db = db
         self._embed = embed or _default_embed
         self.persona = persona or (
@@ -349,6 +349,14 @@ class ModuleAgent:
             f"'{module['name']}'. You watch one runnable, diagnose its failures, "
             f"and propose precise, minimal fixes. You are careful and you never "
             f"guess when you can read the source and history."
+        )
+
+        self.model = MeteredModel(
+            compute=compute,
+            db=db,
+            module_id=self.module_id,
+            persona=self.persona,
+            tiers=(module.get("compute_config") or {}).get("tiers"),
         )
 
         self._caps = adapter.capabilities()
@@ -363,24 +371,6 @@ class ModuleAgent:
         """
         kind = (self.module.get("agent_state") or {}).get("runnable_kind", "script")
         return Runnable(ref=self.runnable_ref, kind=kind, name=self.module["name"])
-
-    # ----- per-verb compute tier (U-19) ------------------------------------ #
-    # The verb's default follows §4.2 (expensive-if-wrong -> STRONG, hot path
-    # -> CHEAP); `compute_config.tiers` lets the operator override per Module,
-    # e.g. force converse onto the strong model for a high-stakes runnable.
-    _TIER_DEFAULTS = {
-        "diagnose": Tier.STRONG,
-        "converse": Tier.CHEAP,
-        "propose": Tier.STRONG,
-    }
-
-    def _tier(self, verb: str) -> str:
-        overrides = (self.module.get("compute_config") or {}).get("tiers") or {}
-        v = overrides.get(verb)
-        if v in (Tier.CHEAP, Tier.STRONG):
-            return v
-        # Unknown/absent override -> the verb's §4.2 default (never guess).
-        return self._TIER_DEFAULTS[verb]
 
     # ----- global operator context (U-20b) --------------------------------- #
     def _global_context(self) -> str:
@@ -401,27 +391,6 @@ class ModuleAgent:
             )
             return ""
         return content or ""
-
-    # ----- per-call LLM cost/usage recording (U-24) ------------------------ #
-    def _record_llm_event(self, result: Any, verb: str, tier: str) -> None:
-        """Record an LLM call that has no natural timeline event of its own.
-
-        Diagnose/Converse ride their cost on the diagnosis/conversation event
-        they already append (payload['llm']); Propose persists a proposal, not
-        an event, so its `complete()` is recorded here as a dedicated 'health'
-        telemetry event carrying payload['llm']. 'health' is reused (not a new
-        enum value) as the observability kind. The invariant is one llm-bearing
-        event per `complete()`, so a SUM over payload->'llm' never double-counts.
-        Best-effort: a db fault must never sink the verb."""
-        try:
-            self.db.append_event(
-                module_id=self.module_id,
-                kind="health",
-                payload={"llm": _llm_meta(result, verb, tier), "llm_call": True},
-                summary=f"{verb} llm call · ${float(result.cost_usd or 0.0):.4f}",
-            )
-        except Exception as exc:  # noqa: BLE001 — telemetry must never crash a verb
-            log.warning("[%s] llm cost recording failed: %s", self.name, type(exc).__name__)
 
     # ===================================================================== #
     # VERB 1 — WATCH  (Green)
@@ -473,16 +442,8 @@ class ModuleAgent:
             recalled=recalled,
             global_context=self._global_context(),
         )
-        diag_tier = self._tier("diagnose")
-        result = await asyncio.to_thread(
-            self.compute.complete,
-            system=self.persona,
-            user=prompt.text,
-            tier=diag_tier,
-            max_tokens=900,
-            json_mode=True,
-        )
-        parsed = _parse_json(result.text)
+        reply = await self.model.ask("diagnose", prompt, max_tokens=900, json_mode=True)
+        parsed = _parse_json(reply)
         diag = Diagnosis(
             root_cause=parsed.get("root_cause", "")[:2000],
             summary=parsed.get("summary", "")[:500] or "diagnosis produced",
@@ -493,15 +454,12 @@ class ModuleAgent:
         )
 
         # Record the diagnosis to the timeline and remember it for next time.
-        # The LLM call's cost/usage rides this event under payload['llm'] (U-24)
-        # so a single SQL SUM over payload->'llm' aggregates spend per Module.
         self.db.append_event(
             module_id=self.module_id,
             kind="diagnosis",
             payload={
                 "root_cause": diag.root_cause,
                 "confidence": diag.confidence,
-                "llm": _llm_meta(result, "diagnose", diag_tier),
             },
             summary=diag.summary,
         )
@@ -541,14 +499,7 @@ class ModuleAgent:
             recalled=recalled,
             global_context=self._global_context(),
         )
-        conv_tier = self._tier("converse")
-        result = await asyncio.to_thread(
-            self.compute.complete,
-            system=self.persona,
-            user=prompt.text,
-            tier=conv_tier,
-            max_tokens=600,
-        )
+        reply = await self.model.ask("converse", prompt, max_tokens=600)
 
         invoked: dict | None = None
         if allow_invoke and self._has(Capability.INVOKE):
@@ -561,15 +512,14 @@ class ModuleAgent:
             kind="conversation",
             payload={
                 "message": message,
-                "reply": result.text[:4000],
-                "llm": _llm_meta(result, "converse", conv_tier),
+                "reply": reply[:4000],
             },
             summary=message[:200],
         )
         return {
             "verb": "converse",
             "zone": Zone.GREEN,
-            "reply": result.text,
+            "reply": reply,
             "invoked": invoked,
         }
 
@@ -1463,38 +1413,13 @@ class ModuleAgent:
             fix_sketch=diagnosis.suggested_fix,
             global_context=self._global_context(),
         )
-        propose_tier = self._tier("propose")
-        result = await asyncio.to_thread(
-            self.compute.complete,
-            system=self.persona, user=prompt.text, tier=propose_tier, max_tokens=2000,
-        )
-        # Propose persists a proposal, not a timeline event — so its LLM call has
-        # no natural event to ride. Record it on a dedicated telemetry event so
-        # /costs and /metrics aggregate it exactly like diagnose/converse (U-24).
-        self._record_llm_event(result, "propose", propose_tier)
-        return _strip_fences(result.text) or source.content
+        reply = await self.model.ask("propose", prompt, max_tokens=2000)
+        return _strip_fences(reply) or source.content
 
 
 # --------------------------------------------------------------------------- #
 # small pure helpers (no I/O — trivially testable)
 # --------------------------------------------------------------------------- #
-def _llm_meta(result: Any, verb: str, tier: str) -> dict:
-    """Structured record of ONE ComputeProvider.complete() call for cost/usage
-    accounting (U-24). Stored under an event's payload['llm'] so a single SQL
-    SUM over payload->'llm' aggregates spend per Module + fleet-total. Fields are
-    coerced to plain JSON types (ints/float) so psycopg2's Json() serialises
-    them cleanly regardless of the provider's numeric types."""
-    return {
-        "verb": verb,
-        "tier": tier,
-        "model": result.model,
-        "input_tokens": int(result.input_tokens or 0),
-        "output_tokens": int(result.output_tokens or 0),
-        "cost_usd": float(result.cost_usd or 0.0),
-        "duration_ms": int(result.duration_ms or 0),
-    }
-
-
 def _default_embed(text: str, mode: str = "document") -> list[float]:
     """Default embedder = the memory system's nomic-embed-text (768-dim)."""
     from memory.ollama import embed as _e

@@ -270,7 +270,7 @@ def list_events(
 ) -> list[dict]:
     """Time-ordered (newest first) event list for a module, optionally filtered by kind.
 
-    LLM-telemetry events (payload.llm_call = true — propose's per-call cost
+    LLM-telemetry events (payload.llm_call = true — each model call's cost
     records, U-24) are EXCLUDED by default: they are spend bookkeeping, not
     operator-timeline material, and would interleave a synthetic row between
     every diagnosis and its proposal. Cost aggregation (`cost_summary`) reads
