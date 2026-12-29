@@ -122,11 +122,10 @@ export function formatRelativeFuture(iso: string | null | undefined): string {
 // --------------------------------------------------------------------------- //
 
 /**
- * `ModuleSummary` (the `/modules` list endpoint) carries no proposal-count or
- * last-activity fields — that history only comes back on `ModuleDetail`
- * (`recent_events`/`recent_proposals`). At summary granularity we render a
- * best-effort placeholder (`pending: 0`, `prop: null`, generic `last` text)
- * rather than fabricate numbers; `adaptModuleDetail` below produces the
+ * `ModuleSummary` (the `/modules` list endpoint) carries no
+ * last-activity field — that history only comes back on `ModuleDetail`
+ * (`recent_events`/`recent_proposals`). At summary granularity we render
+ * generic `last` text rather than fabricate it; `adaptModuleDetail` below produces the
  * full-fidelity `Mod` once the detail payload is available.
  */
 export function adaptModuleSummary(summary: ModuleSummary): Mod {
@@ -147,8 +146,8 @@ export function adaptModuleSummary(summary: ModuleSummary): Mod {
     // identical to the console's Zone type — direct passthrough.
     status: summary.status,
     agentLoaded: summary.agent_loaded,
-    pending: 0,
-    prop: null,
+    pending: summary.pending_proposals,
+    prop: summary.pending_proposal_id != null ? toProposalId(summary.pending_proposal_id) : null,
     last: summary.agent_loaded ? "No recent activity" : "Agent not loaded",
     updated: formatRelativeTime(summary.updated_at ?? summary.created_at),
   };
@@ -239,9 +238,7 @@ export function adaptFailureStrip(detail: ModuleDetail): FailureStripItem[] {
 }
 
 /**
- * `ModuleDetail` -> `{ mod, events }`. `mod.pending`/`mod.prop` are derived
- * by counting/selecting `status === "pending"` proposals in
- * `recent_proposals`; `mod.last`/`mod.updated` are taken from the most
+ * `ModuleDetail` -> `{ mod, events }`. `mod.last`/`mod.updated` are taken from the most
  * recent event (by `created_at`), falling back to the summary-level
  * placeholder text if there are no events yet.
  */
@@ -249,14 +246,10 @@ export function adaptModuleDetail(detail: ModuleDetail): AdaptedModuleDetail {
   const base = adaptModuleSummary(detail);
   const moduleId = base.id;
 
-  const pending = detail.recent_proposals.filter((p) => p.status === "pending");
-  const latestPending = latestByCreatedAt(pending);
   const latestEvent = latestByCreatedAt(detail.recent_events);
 
   const mod: Mod = {
     ...base,
-    pending: pending.length,
-    prop: latestPending ? toProposalId(latestPending.id) : null,
     last: latestEvent?.summary ?? base.last,
     updated: latestEvent ? formatRelativeTime(latestEvent.created_at) : base.updated,
   };

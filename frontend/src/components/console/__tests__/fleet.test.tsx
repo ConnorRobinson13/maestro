@@ -43,6 +43,7 @@ function summary(overrides: Partial<ModuleSummary>): ModuleSummary {
     runnable_ref: "f/ironman/x",
     apply_zone: "yellow",
     agent_loaded: true,
+    pending_proposals: 0, pending_proposal_id: null,
     status: "yellow",
     compute: {},
     created_at: null,
@@ -225,5 +226,13 @@ describe("general filter (engine / workspace / zone / status)", () => {
     const allOpt = within(ws).getByRole("option", { name: "All" }) as HTMLOptionElement;
     fireEvent.change(ws, { target: { value: allOpt.value } });
     expect(screen.getByText("crm-nudge")).toBeInTheDocument();
+  });
+});
+
+describe("a proposal waiting for a decision", () => {
+  it("is linked from the module's row on the board", async () => {
+    listModules.mockResolvedValue([summary({ id: 5, name: "waiting", pending_proposals: 2, pending_proposal_id: 3001 })]);
+    render(<MaestroConsole />);
+    expect(await screen.findByText("2 proposals ›")).toBeInTheDocument();
   });
 });

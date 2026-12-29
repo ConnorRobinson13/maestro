@@ -51,6 +51,7 @@ const moduleSummary: ModuleSummary = {
   runnable_ref: "f/ironman/news",
   apply_zone: "yellow",
   agent_loaded: true,
+  pending_proposals: 1, pending_proposal_id: 3001,
   status: "red",
   compute: {},
   created_at: null,

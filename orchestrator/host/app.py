@@ -559,43 +559,26 @@ def create_app(deps: HostDeps) -> FastAPI:
         Archived Modules never carry a live agent (the registry excludes them),
         so their agent_loaded is always False and status derives as offline.
         """
-        def _board() -> list[tuple[dict, bool, bool]]:
+        def _board() -> list[dict]:
             # One unit of work for the whole board: the listing and every row's
-            # pending-proposal probe share a connection and a snapshot, rather
-            # than a connection for the list plus one more per Module.
-            board = []
+            # pending proposals share a connection and a snapshot, rather than a
+            # connection for the list plus one more per Module.
             with deps.db.transaction() as s:
                 rows = (
                     deps.db.list_archived_modules(session=s)
                     if archived
                     else deps.db.list_modules(session=s)
                 )
-                for row in rows:
-                    loaded = deps.registry.get_by_module_id(row["id"]) is not None
-                    # Only probe when the row alone does not already decide.
-                    has_pending = _row_decided_status(row, loaded) is None and bool(
-                        deps.db.list_proposals(row["id"], "pending", 1, session=s)
-                    )
-                    board.append((row, loaded, has_pending))
-            return board
+                return [_module_summary(row, session=s) for row in rows]
 
-        return [
-            serialize.module_summary(
-                row,
-                agent_loaded=loaded,
-                status=_derive_status(row, loaded, has_pending),
-            )
-            for row, loaded, has_pending in await _db(_board)
-        ]
+        return await _db(_board)
 
     @app.get("/modules/{module_id}")
     async def get_module(module_id: int):
         row = await _db(deps.db.get_module, module_id)
         if row is None:
             raise HTTPException(status_code=404, detail="module not found")
-        agent = deps.registry.get_by_module_id(module_id)
-        status = await _module_status(row, agent is not None)
-        summary = serialize.module_summary(row, agent_loaded=agent is not None, status=status)
+        summary = await _summary(row)
         events = await _db(deps.db.list_events, module_id, None, 10)
         proposals = await _db(deps.db.list_proposals, module_id, None, 10)
         summary["recent_events"] = [serialize.event_row(e) for e in events]
@@ -880,51 +863,30 @@ def create_app(deps: HostDeps) -> FastAPI:
 
     # ----- internal helpers (closures over deps) ------------------------- #
     async def _summary(row: dict) -> dict:
-        """A Module as the cockpit's board shows it."""
+        return await _db(_module_summary, row)
+
+    def _module_summary(row: dict, *, session: Any = None) -> dict:
+        """A Module as the cockpit's board shows it. Reads the database."""
         loaded = deps.registry.get_by_module_id(row["id"]) is not None
+        pending = deps.db.list_proposals(row["id"], "pending", 10, session=session)
         return serialize.module_summary(
-            row, agent_loaded=loaded, status=await _module_status(row, loaded)
+            row, agent_loaded=loaded, pending=pending,
+            status=_derive_status(row, loaded, bool(pending)),
         )
-
-    async def _module_status(row: dict, agent_loaded: bool) -> str:
-        """The status of ONE Module, probing for a pending proposal if needed.
-
-        The fleet listing derives the same status from a batch probe it runs
-        inside its own unit of work; both go through `_derive_status`, so the
-        rules live in one place.
-        """
-        decided = _row_decided_status(row, agent_loaded)
-        if decided is not None:
-            return decided
-        pending = await _db(deps.db.list_proposals, row["id"], "pending", 1)
-        return _derive_status(row, agent_loaded, bool(pending))
 
     return app
 
 
-def _row_decided_status(row: dict, agent_loaded: bool) -> str | None:
-    """The status the Module row alone decides, or None when it does not.
+def _derive_status(row: dict, agent_loaded: bool, has_pending: bool) -> str:
+    """The coarse status for a Module card (§7).
 
-    offline  — no agent loaded (e.g. unknown engine / unresolved secret).
-    red      — apply_zone red.
-
-    None means the answer turns on whether a proposal is pending, so the caller
-    has to ask; for the two above, that query's answer would be thrown away.
+    offline — no agent loaded (e.g. unknown engine / unresolved secret).
+    red     — apply_zone red.
+    yellow  — a pending proposal awaiting approval.
+    green   — healthy / nothing pending.
     """
     if not agent_loaded:
         return "offline"
     if (row.get("apply_zone") or "") == "red":
         return "red"
-    return None
-
-
-def _derive_status(row: dict, agent_loaded: bool, has_pending: bool) -> str:
-    """The coarse status for a Module card (§7): offline / red / yellow / green.
-
-    yellow — a pending proposal awaiting approval.
-    green  — healthy / nothing pending.
-    """
-    decided = _row_decided_status(row, agent_loaded)
-    if decided is not None:
-        return decided
     return "yellow" if has_pending else "green"

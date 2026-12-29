@@ -52,7 +52,7 @@ function archivedSummary(over: Partial<import("@/lib/types").ModuleSummary> = {}
     id: 71, name: "Charge Report", composer_name: "Bach",
     engine_adapter: "windmill", engine_workspace: null,
     runnable_ref: "u/demo/charge_report", apply_zone: "yellow",
-    agent_loaded: false, status: "offline", compute: {},
+    agent_loaded: false, status: "offline", pending_proposals: 0, pending_proposal_id: null, compute: {},
     created_at: null, updated_at: null,
     archived_at: "2026-07-19T00:00:00+00:00", ...over,
   };

@@ -56,6 +56,7 @@ const moduleSummary: ModuleSummary = {
   runnable_ref: "f/ironman/news",
   apply_zone: "green",
   agent_loaded: true,
+  pending_proposals: 1, pending_proposal_id: 3001,
   // Fleet grouping ("status") is independent of the apply rail ("apply_zone")
   // — keep this in a group that's expanded by default (openGroups seeds
   // red/yellow open, green/offline collapsed) so the module row is visible

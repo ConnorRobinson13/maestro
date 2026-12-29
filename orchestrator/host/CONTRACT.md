@@ -27,7 +27,7 @@ default-open (warn-once) when their env var is unset.
 | GET  | `/dlq` | OperatorAuth | list dead-lettered failure-queue rows |
 | POST | `/dlq/{failure_id}/replay` | OperatorAuth | reset a dead/failed row to pending for re-drain (409 for any other status) |
 | GET  | `/runnables` | OperatorAuth | list discoverable runnables in an engine workspace (`?engine=`, `?workspace=`) — onboarding discovery (U-13a) |
-| GET  | `/modules` | none | list Modules + derived status (green/yellow/red/offline); `?archived=true` returns the archived Modules instead of the active ones |
+| GET  | `/modules` | none | list Modules + derived status (green/yellow/red/offline), how many proposals are pending and the newest one's id; `?archived=true` returns the archived Modules instead of the active ones |
 | POST | `/modules` | OperatorAuth | create a Module (engine, `engine_workspace`, runnable ref, composer auto-assign, zone) — validates the ref against live discovery (422 on miss), registers the agent live via the reload path |
 | GET  | `/modules/{module_id}` | none | Module detail + recent events + recent proposals |
 | PATCH | `/modules/{module_id}` | OperatorAuth | partial config update (composer/compute/zone/secret/`engine_workspace`) + registry reload |
