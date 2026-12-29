@@ -21,7 +21,7 @@
 
 import "./console.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FocusInput, HoverButton, HoverSpan, Icon, RoninMark, RoninMarkMasthead } from "./ui";
+import { FocusInput, HoverButton, HoverSpan, Icon } from "./ui";
 import { Tour, COCKPIT_TOUR } from "./Tour";
 import { RichText } from "./richtext";
 import CostPanel from "./CostPanel";
@@ -1098,7 +1098,6 @@ export default function MaestroConsole() {
       {/* MASTHEAD */}
       <header style={{ position: "sticky", top: 0, zIndex: 20, display: "flex", alignItems: "center", gap: "20px", padding: "13px 28px", background: "var(--ground-sunken)", borderBottom: "1px solid var(--rule-strong)" }}>
         <button onClick={() => go("fleet")} style={{ display: "flex", alignItems: "center", gap: "11px", background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit", fontFamily: MONO }}>
-          <RoninMarkMasthead height={40} style={{ flex: "none" }} />
           <div style={{ textAlign: "left" }}>
             <div style={{ ...DISPLAY, fontSize: "var(--text-lg)", color: "var(--ink)", lineHeight: 1 }}>MAESTRO</div>
             <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-console)", color: "var(--ink-muted)", lineHeight: 1.3, marginTop: "4px" }}>OPERATOR CONSOLE</div>
@@ -1277,7 +1276,6 @@ export default function MaestroConsole() {
           {/* ========== FLEET ========== */}
           {screen === "fleet" && (
             <div data-tour="board" style={{ position: "relative", maxWidth: "1040px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "22px" }}>
-              <RoninMark width={200} style={{ position: "absolute", top: "-26px", right: "-24px", opacity: 0.035, pointerEvents: "none", userSelect: "none" }} />
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "24px" }}>
                 <div>
                   <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)" }}>What needs your attention</div>
