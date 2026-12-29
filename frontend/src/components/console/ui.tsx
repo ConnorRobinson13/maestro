@@ -86,32 +86,3 @@ export function Icon({ d, size = 16, stroke = "currentColor", width = 1.9, paths
     </svg>
   );
 }
-
-/**
- * Ronin logomark — the real brand asset imported from the design project
- * (assets/ronin-logomark-transparent.png, served from /public/assets).
- * `width` sets the box width; `height` defaults to auto so the aspect ratio is
- * preserved (pass an explicit height for a fixed square box, e.g. the masthead).
- */
-export function RoninMark({ width, height, style }: { width?: number; height?: number; style?: React.CSSProperties }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/assets/ronin-logomark-transparent.png"
-      alt="Ronin"
-      style={{ width: width ?? "auto", height: height ?? "auto", objectFit: "contain", ...style }}
-    />
-  );
-}
-
-/** Masthead lockup: the ink logo at a fixed height. */
-export function RoninMarkMasthead({ height = 40, style }: { height?: number; style?: React.CSSProperties }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/assets/ronin-logomark-transparent.png"
-      alt="Ronin"
-      style={{ width: "auto", height, objectFit: "contain", ...style }}
-    />
-  );
-}

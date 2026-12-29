@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3">
+  <!-- Conway's glider, matching the Game of Life backdrop. -->
+  <style>
+    rect { fill: #111113; }
+    @media (prefers-color-scheme: dark) { rect { fill: #faf9f7; } }
+  </style>
+  <rect x="1.12" y="0.12" width="0.76" height="0.76" />
+  <rect x="2.12" y="1.12" width="0.76" height="0.76" />
+  <rect x="0.12" y="2.12" width="0.76" height="0.76" />
+  <rect x="1.12" y="2.12" width="0.76" height="0.76" />
+  <rect x="2.12" y="2.12" width="0.76" height="0.76" />
+</svg>

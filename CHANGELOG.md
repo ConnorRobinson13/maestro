@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Mono in place of the Google Fonts. Crimson now only means negative, failed or
   destructive. Appearance only: no behavior changed.
 
+### Removed
+
+- The Ronin logo, from the masthead, the fleet page and the browser tab icon.
+  The tab icon is now a Game of Life glider, matching the backdrop.
+
 ## [1.0.0] - 2026-08-05
 
 First public release. Everything 0.1.0 proved is now hardened at the seams: the
