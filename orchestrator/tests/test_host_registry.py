@@ -10,6 +10,7 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from adapters.base import (
@@ -21,7 +22,7 @@ from adapters.base import (
 )
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
 from orchestrator.host.adapters import UnknownEngine
-from orchestrator.host.poller import resolve_module_id
+from orchestrator.host.intake import FailureIntake
 from orchestrator.host.registry import AgentRegistry
 
 # ============================================================================ #
@@ -252,10 +253,19 @@ class TestTheSameRefInTwoWorkspaces:
         return registry
 
     def _resolve(self, registry, workspace):
+        """The Module a failure polled from `workspace` is stored under."""
+        stored = []
+
+        class Queue:
+            def enqueue_failure(self, **row):
+                stored.append(row["module_id"])
+                return {"id": 1}
+
         event = FailureEvent(
             runnable_ref=self.REF, job_id="j", error="e", workspace=workspace
         )
-        return resolve_module_id(registry, event, engine="windmill")
+        asyncio.run(FailureIntake(registry, Queue()).receive_polled(event, "windmill"))
+        return stored[0]
 
     def test_each_failure_goes_to_its_own_workspaces_agent(self):
         registry = self._registry("ws-a", "ws-b")

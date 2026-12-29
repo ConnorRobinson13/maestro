@@ -1,7 +1,7 @@
 """Tests for orchestrator/host/poller.py.
 
 Covers:
-- route_and_handle happy path (agent.handle_failure called)
+- FailureIntake.handle happy path (agent.handle_failure called)
 - NoRouteError dropped cleanly (returns None, not raised to caller)
 - poll_once dedups across distinct adapters (many Modules sharing one adapter -> one poll)
 - Resilience when one adapter's poll_failures() raises (other adapters still polled)
@@ -11,6 +11,7 @@ Covers:
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 
 import pytest
 
@@ -23,7 +24,8 @@ from adapters.base import (
     Source,
 )
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
-from orchestrator.host.poller import poll_once, route_and_handle
+from orchestrator.host.intake import FailureIntake
+from orchestrator.host.poller import poll_once
 
 # ============================================================================ #
 # Fakes
@@ -185,8 +187,17 @@ class FakeRegistry:
         return list(self._agents.values())
 
 
+def _intake(registry, queue=None) -> FailureIntake:
+    return FailureIntake(registry, queue if queue is not None else FakePollDb())
+
+
+def _queued(event: FailureEvent, *, engine="windmill", module_id=None) -> dict:
+    """A claimed queue row, as the drainer hands it over."""
+    return {"engine": engine, "module_id": module_id, "raw_payload": {"event": asdict(event)}}
+
+
 # ============================================================================ #
-# route_and_handle
+# FailureIntake.handle
 # ============================================================================ #
 
 class TestRouteAndHandle:
@@ -198,17 +209,17 @@ class TestRouteAndHandle:
         registry = FakeRegistry([agent])
         event = FailureEvent(runnable_ref="u/test/script", job_id="j1", error="boom")
 
-        result = await route_and_handle(registry, event, engine="windmill")
+        result = await _intake(registry).handle(_queued(event, engine="windmill"))
         assert result is not None
         assert len(agent.handle_calls) == 1
-        assert agent.handle_calls[0] is event
+        assert agent.handle_calls[0] == event
 
     async def test_no_route_returns_none_not_raises(self):
         """NoRouteError (unrouted failure) is dropped cleanly — returns None."""
         registry = FakeRegistry([])  # no agents
         event = FailureEvent(runnable_ref="u/nobody/script", job_id="j", error="err")
 
-        result = await route_and_handle(registry, event, engine="windmill")
+        result = await _intake(registry).handle(_queued(event, engine="windmill"))
         assert result is None  # dropped, not raised
 
     async def test_routes_by_explicit_module_id(self):
@@ -217,7 +228,7 @@ class TestRouteAndHandle:
         registry = FakeRegistry([agent])
         event = FailureEvent(runnable_ref="u/test/script", job_id="j", error="err")
 
-        result = await route_and_handle(registry, event, engine="windmill", module_id=5)
+        result = await _intake(registry).handle(_queued(event, engine="windmill", module_id=5))
         assert result is not None
         assert len(agent.handle_calls) == 1
 
@@ -234,7 +245,7 @@ class TestRouteAndHandle:
         # Event with a ref no agent owns -> both lookups miss -> None
         event = FailureEvent(runnable_ref="u/nobody/script", job_id="j", error="err")
 
-        result = await route_and_handle(registry, event, engine="windmill", module_id=999)
+        result = await _intake(registry).handle(_queued(event, engine="windmill", module_id=999))
         assert result is None
 
 
@@ -248,7 +259,7 @@ class TestPollOnce:
     async def test_happy_path_handles_events(self):
         """poll_once ENQUEUES failures into the durable queue (Step 3.5 contract).
 
-        The old contract called route_and_handle directly; the new contract calls
+        The poller never runs an agent itself; it calls
         db.enqueue_failure with the resolved (engine, module_id, runnable_ref, job_id).
         We assert enqueue was called with the expected values, not that the agent
         handled the event — handling is now the Drainer's responsibility.
@@ -259,7 +270,7 @@ class TestPollOnce:
         registry = FakeRegistry([agent])
         db = FakePollDb()
 
-        enqueued = await poll_once(registry, db=db)
+        enqueued = await poll_once(registry, _intake(registry, db))
         assert enqueued == 1
         assert adapter.poll_calls == 1
         # Core assertion: enqueue_failure called with the right payload.
@@ -281,7 +292,7 @@ class TestPollOnce:
         agent_b = FakeAgent(2, "windmill", "u/test/b", shared_adapter)
         registry = FakeRegistry([agent_a, agent_b])
 
-        await poll_once(registry)
+        await poll_once(registry, _intake(registry))
         # Same adapter object -> poll_failures called only once
         assert shared_adapter.poll_calls == 1
 
@@ -294,7 +305,7 @@ class TestPollOnce:
         agent_b = FakeAgent(2, "windmill", "u/test/b", adapter_b)
         registry = FakeRegistry([agent_a, agent_b])
 
-        await poll_once(registry)
+        await poll_once(registry, _intake(registry))
         assert adapter_a.poll_calls == 1
         assert adapter_b.poll_calls == 1
 
@@ -310,7 +321,7 @@ class TestPollOnce:
         registry = FakeRegistry([bad_agent, good_agent])
 
         # Must not raise — resilient
-        await poll_once(registry)
+        await poll_once(registry, _intake(registry))
 
         # good adapter was still polled despite bad adapter's failure
         assert good_adapter.poll_calls == 1
@@ -320,12 +331,12 @@ class TestPollOnce:
         agent = FakeAgent(1, "windmill", "u/test/script", adapter)
         registry = FakeRegistry([agent])
 
-        handled = await poll_once(registry)
+        handled = await poll_once(registry, _intake(registry))
         assert handled == 0
 
     async def test_empty_registry_returns_zero(self):
         registry = FakeRegistry([])
-        handled = await poll_once(registry)
+        handled = await poll_once(registry, _intake(registry))
         assert handled == 0
 
     async def test_adapter_without_poll_failures_is_reported(self, caplog):
@@ -340,7 +351,7 @@ class TestPollOnce:
         registry = FakeRegistry([agent])
 
         with caplog.at_level(logging.WARNING, logger="orchestrator.host.poller"):
-            handled = await poll_once(registry)  # must not raise
+            handled = await poll_once(registry, _intake(registry))  # must not raise
 
         assert handled == 0
         assert any("cannot poll" in r.getMessage() for r in caplog.records), (
@@ -356,7 +367,7 @@ class TestPollOnce:
 
         registry = FakeRegistry([FakeAgent(1, "deaf", "u/test/script", DeafAdapter())])
         with caplog.at_level(logging.WARNING, logger="orchestrator.host.poller"):
-            await poll_once(registry)
+            await poll_once(registry, _intake(registry))
 
         assert any("unwatched" in r.getMessage() for r in caplog.records), (
             f"an adapter with neither Watch path must say so. Got: {caplog.messages!r}"
@@ -379,7 +390,7 @@ class TestPollOnce:
         ])
 
         with caplog.at_level(logging.WARNING, logger="orchestrator.host.poller"):
-            await poll_once(registry)  # must not raise
+            await poll_once(registry, _intake(registry))  # must not raise
 
         assert any(
             "liar" in (r.getMessage()) and r.levelno >= logging.ERROR
@@ -402,7 +413,7 @@ class TestPollOnce:
 
         registry = FakeRegistry([FakeAgent(1, "delegating", "u/test/script", DelegatingAdapter())])
         with caplog.at_level(logging.WARNING, logger="orchestrator.host.poller"):
-            await poll_once(registry)
+            await poll_once(registry, _intake(registry))
 
         messages = [r.getMessage() for r in caplog.records]
         assert any("history" in m for m in messages), (
@@ -429,7 +440,7 @@ class TestPollOnce:
         ])
 
         with caplog.at_level(logging.WARNING, logger="orchestrator.host.poller"):
-            await poll_once(registry)  # must not raise
+            await poll_once(registry, _intake(registry))  # must not raise
 
         assert good_adapter.poll_calls == 1, "a broken adapter must not stop the healthy ones"
         assert any("capability probe failed" in r.getMessage() for r in caplog.records), (
@@ -446,26 +457,20 @@ class TestPollOnce:
         reported: set[int] = set()
 
         with caplog.at_level(logging.WARNING, logger="orchestrator.host.poller"):
-            await poll_once(registry, reported=reported)
-            await poll_once(registry, reported=reported)
+            await poll_once(registry, _intake(registry), reported=reported)
+            await poll_once(registry, _intake(registry), reported=reported)
 
         hits = [r for r in caplog.records if "cannot poll" in r.getMessage()]
         assert len(hits) == 1, f"expected one report across two ticks, got {len(hits)}"
 
-    async def test_unrouted_event_counts_as_handled_zero(self):
-        """An event that NoRouteError drops is not counted as handled."""
+    async def test_an_unrouted_event_is_stored_without_a_module(self):
         event = FailureEvent(runnable_ref="u/nobody/script", job_id="j", error="err")
-        adapter = FakeAdapter(events=[event])
-        # Agent registered on a DIFFERENT ref -> event will be unrouted
-        agent = FakeAgent(1, "windmill", "u/other/script", adapter)
-        registry = FakeRegistry([agent])
+        agent = FakeAgent(1, "windmill", "u/other/script", FakeAdapter(events=[event]))
+        registry, db = FakeRegistry([agent]), FakePollDb()
 
-        # route_and_handle returns None for unrouted; poll_once still increments handled
-        # Note: poll_once increments for every event passed to route_and_handle, even unrouted.
-        # We just verify it doesn't crash.
-        handled = await poll_once(registry)
-        # No crash is the key assertion; handled count behavior is implementation-defined for NoRoute
-        assert handled >= 0
+        assert await poll_once(registry, _intake(registry, db)) == 1
+
+        assert db.enqueue_calls[0]["module_id"] is None
 
     async def test_enqueue_duplicate_counted_as_zero(self):
         """When enqueue_failure returns None (duplicate), the row is NOT counted as enqueued."""
@@ -477,18 +482,9 @@ class TestPollOnce:
         db = FakePollDb()
         db.enqueue_failure = lambda **kw: None  # type: ignore[method-assign]
 
-        enqueued = await poll_once(registry, db=db)
+        enqueued = await poll_once(registry, _intake(registry, db))
         assert enqueued == 0, "Duplicate job_id must not be counted as newly enqueued"
 
-    async def test_poll_without_db_returns_zero(self):
-        """poll_once with db=None is a no-op (returns 0) — legacy test-path guard."""
-        event = FailureEvent(runnable_ref="u/test/script", job_id="j", error="err")
-        adapter = FakeAdapter(events=[event])
-        agent = FakeAgent(1, "windmill", "u/test/script", adapter)
-        registry = FakeRegistry([agent])
-
-        enqueued = await poll_once(registry, db=None)
-        assert enqueued == 0
 
 
 # ============================================================================ #
@@ -509,7 +505,7 @@ class TestCursorSeeding:
         registry = FakeRegistry([agent])
 
         seeded: set[int] = set()
-        await poll_once(registry, db=db, seeded=seeded)
+        await poll_once(registry, _intake(registry, db), seeded=seeded)
 
         assert adapter.seeded_cursors == [cursor_ts], (
             f"seed_cursor must be called with the stored timestamp {cursor_ts!r}. "
@@ -526,7 +522,7 @@ class TestCursorSeeding:
         registry = FakeRegistry([agent])
 
         seeded: set[int] = set()
-        await poll_once(registry, db=db, seeded=seeded)
+        await poll_once(registry, _intake(registry, db), seeded=seeded)
 
         assert adapter.seeded_cursors == [None], (
             "seed_cursor(None) must be called when there are no stored failures"
@@ -543,11 +539,11 @@ class TestCursorSeeding:
 
         # First tick: seeded set is empty → seed_cursor called
         seeded: set[int] = set()
-        await poll_once(registry, db=db, seeded=seeded)
+        await poll_once(registry, _intake(registry, db), seeded=seeded)
         assert len(adapter.seeded_cursors) == 1
 
         # Second tick: adapter id already in seeded → seed_cursor NOT called again
-        await poll_once(registry, db=db, seeded=seeded)
+        await poll_once(registry, _intake(registry, db), seeded=seeded)
         assert len(adapter.seeded_cursors) == 1, (
             "seed_cursor must only be called once per adapter across ticks"
         )
@@ -564,22 +560,13 @@ class TestCursorSeeding:
         class InWorkspace(FakeAdapter):
             workspace = "ws-a"
 
-        agent = FakeAgent(1, "windmill", "u/test/script", InWorkspace(events=[]))
-        await poll_once(FakeRegistry([agent]), db=Db(), seeded=set())
+        registry = FakeRegistry(
+            [FakeAgent(1, "windmill", "u/test/script", InWorkspace(events=[]))]
+        )
+        await poll_once(registry, _intake(registry, Db()), seeded=set())
 
         assert asked == [("windmill", "ws-a")]
 
-    async def test_no_seed_cursor_without_db(self):
-        """With db=None, seed_cursor is never called."""
-        event = FailureEvent(runnable_ref="u/test/script", job_id="j", error="err")
-        adapter = FakeAdapter(events=[event])
-        agent = FakeAgent(1, "windmill", "u/test/script", adapter)
-        registry = FakeRegistry([agent])
-
-        seeded: set[int] = set()
-        await poll_once(registry, db=None, seeded=seeded)
-
-        assert adapter.seeded_cursors == [], "No db → seed_cursor must never be called"
 
     async def test_no_seed_cursor_without_seeded_set(self):
         """With seeded=None (legacy path), seed_cursor is not called even with db."""
@@ -589,7 +576,7 @@ class TestCursorSeeding:
         agent = FakeAgent(1, "windmill", "u/test/script", adapter)
         registry = FakeRegistry([agent])
 
-        await poll_once(registry, db=db, seeded=None)
+        await poll_once(registry, _intake(registry, db), seeded=None)
 
         assert adapter.seeded_cursors == [], (
             "seeded=None → seed_cursor must not be called"
@@ -623,7 +610,7 @@ class TestOccurredAtPoller:
         registry = FakeRegistry([agent])
         db = FakePollDb()
 
-        await poll_once(registry, db=db)
+        await poll_once(registry, _intake(registry, db))
 
         assert len(db.enqueue_calls) == 1
         call = db.enqueue_calls[0]
@@ -645,7 +632,7 @@ class TestOccurredAtPoller:
         registry = FakeRegistry([agent])
         db = FakePollDb()
 
-        await poll_once(registry, db=db)
+        await poll_once(registry, _intake(registry, db))
 
         assert len(db.enqueue_calls) == 1
         assert db.enqueue_calls[0]["occurred_at"] is None
@@ -667,7 +654,7 @@ class TestOccurredAtPoller:
         registry = FakeRegistry([agent])
 
         seeded: set[int] = set()
-        await poll_once(registry, db=db, seeded=seeded)
+        await poll_once(registry, _intake(registry, db), seeded=seeded)
 
         # The adapter's seed_cursor must receive the occurred_at-based cursor.
         assert adapter.seeded_cursors == [cursor_ts], (

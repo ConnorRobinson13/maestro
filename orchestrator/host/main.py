@@ -36,6 +36,7 @@ from .adapters import AdapterFactory  # noqa: E402
 from .app import HostDeps, create_app  # noqa: E402
 from .drainer import Drainer  # noqa: E402
 from .events import EventHub  # noqa: E402
+from .intake import FailureIntake  # noqa: E402
 from .poller import Poller  # noqa: E402
 from .registry import AgentRegistry  # noqa: E402
 from .secrets import EnvSecretStore  # noqa: E402
@@ -51,11 +52,11 @@ def build_deps() -> HostDeps:
     adapter_factory = AdapterFactory(secrets)
     registry = AgentRegistry(db=maestro_db, adapter_factory=adapter_factory)
     poll_interval = float(os.environ.get("WATCH_POLL_INTERVAL_S", "30"))
-    # The poller INGESTS (enqueues) and seeds cursors via the failure_queue
-    # helpers; the drainer HANDLES claimed rows off the poll/request path.
-    poller = Poller(registry, db=fq, interval_s=poll_interval)
+    # The poller stores failures and the drainer handles them, off the request path.
+    intake = FailureIntake(registry, fq)
+    poller = Poller(registry, intake, interval_s=poll_interval)
     hub = EventHub()
-    drainer = Drainer(registry, fq, hub)
+    drainer = Drainer(intake, fq, hub)
     return HostDeps(
         db=maestro_db,
         registry=registry,

@@ -78,12 +78,13 @@ from orchestrator.agents.prompts import GLOBAL_CONTEXT_MAX_CHARS  # noqa: E402
 from orchestrator.core import proposals as proposal_lifecycle  # noqa: E402
 
 from . import metrics as metrics_mod  # noqa: E402
-from . import normalize, serialize  # noqa: E402
+from . import serialize  # noqa: E402
 from .adapters import UnknownEngine  # noqa: E402
 from .auth import OperatorAuth, WebhookAuth  # noqa: E402
 from .drainer import Drainer  # noqa: E402
 from .events import EventHub  # noqa: E402
-from .poller import Poller, _bound_event, raw_payload_for, resolve_module_id  # noqa: E402
+from .intake import FailureIntake, MalformedFailure  # noqa: E402
+from .poller import Poller  # noqa: E402
 from .registry import AgentRegistry  # noqa: E402
 
 log = logging.getLogger(__name__)
@@ -228,6 +229,8 @@ def create_app(deps: HostDeps) -> FastAPI:
     _proposals = proposal_lifecycle.ProposalLifecycle(
         db=deps.db, registry=deps.registry, run_db=_db,
     )
+
+    _intake = FailureIntake(deps.registry, deps.fq, run_db=_db)
 
     # Monotonic timestamp of the last schema read; see _schema_state().
     _schema_read_at = [0.0]
@@ -501,50 +504,13 @@ def create_app(deps: HostDeps) -> FastAPI:
             raise HTTPException(status_code=422, detail=f"invalid JSON: {e}") from e
 
         try:
-            norm = normalize.from_webhook(payload)
-        except normalize.MalformedFailure as e:
+            received = await _intake.receive_push(payload)
+        except MalformedFailure as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
-
-        # FIX B: clamp event fields before storage.
-        norm = normalize.NormalizedFailure(
-            event=_bound_event(norm.event),
-            engine=norm.engine,
-            module_id=norm.module_id,
-        )
-
-        # FIX D: validate webhook-supplied module_id against the live registry.
-        # The body is untrusted input gated by the webhook secret; even so we
-        # never store an attacker-chosen id that doesn't correspond to a real
-        # loaded agent. Fall back to runnable-based resolution on mismatch.
-        if norm.module_id is not None:
-            if deps.registry.get_by_module_id(norm.module_id) is not None:
-                module_id = norm.module_id
-            else:
-                log.info(
-                    "[watch] webhook module_id=%s not in registry — falling back to runnable lookup",
-                    norm.module_id,
-                )
-                module_id = resolve_module_id(
-                    deps.registry, norm.event, engine=norm.engine
-                )
-        else:
-            module_id = resolve_module_id(
-                deps.registry, norm.event, engine=norm.engine
-            )
-
-        row = await _db(
-            deps.fq.enqueue_failure,
-            engine=norm.engine,
-            module_id=module_id,
-            runnable_ref=norm.event.runnable_ref,
-            job_id=norm.event.job_id,
-            raw_payload=raw_payload_for(norm.event, original=payload),
-            occurred_at=norm.event.occurred_at,  # FIX E: populate occurred_at column
-        )
-        if row is None:
-            # ON CONFLICT DO NOTHING — already durably queued. Still a 2xx.
-            return {"queued": False, "duplicate": True, "job_id": norm.event.job_id}
-        return {"queued": True, "job_id": norm.event.job_id, "id": row.get("id")}
+        if not received.queued:
+            # Already durably queued. Still a 2xx.
+            return {"queued": False, "duplicate": True, "job_id": received.job_id}
+        return {"queued": True, "job_id": received.job_id, "id": received.row_id}
 
     # ===================================================================== #
     # DEAD-LETTER QUEUE (Step 3.5) — operator surface for exhausted failures

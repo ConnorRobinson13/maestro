@@ -50,8 +50,9 @@ orchestrator/host/
   registry.py   # AgentRegistry + loader (implements routing.Registry)
   adapters.py   # AdapterFactory — engine name → EngineAdapter (only Windmill import)
   secrets.py    # SecretStore — resolve token by handle (EnvSecretStore for MVP)
-  normalize.py  # webhook payload → FailureEvent (push path normaliser)
-  poller.py     # Poller + route_and_handle (the one routing surface both paths use)
+  intake.py     # FailureIntake — push, poll and drain all go through it
+  poller.py     # Poller — asks each adapter for new failures
+  drainer.py    # Drainer — claims queued failures and has them handled
   serialize.py  # dataclasses/rows → §7 JSON wire shapes
   events.py     # EventHub — in-process pub/sub for the WS stream
 ```

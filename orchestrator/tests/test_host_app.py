@@ -3501,7 +3501,7 @@ class TestIngestBounds:
     def test_job_id_over_512_chars_truncated(self):
         """job_id longer than 512 chars is truncated to 512 before storage."""
         from adapters.base import FailureEvent
-        from orchestrator.host.poller import _bound_event
+        from orchestrator.host.intake import _bound_event
 
         long_job_id = "j" * 600
         event = FailureEvent(
@@ -3518,7 +3518,7 @@ class TestIngestBounds:
     def test_runnable_ref_over_512_chars_truncated(self):
         """runnable_ref longer than 512 chars is truncated to 512."""
         from adapters.base import FailureEvent
-        from orchestrator.host.poller import _bound_event
+        from orchestrator.host.intake import _bound_event
 
         long_ref = "u/" + "a" * 600
         event = FailureEvent(
@@ -3535,7 +3535,7 @@ class TestIngestBounds:
     def test_error_over_8kb_truncated(self):
         """Error text longer than 8 KB is truncated to 8 KB."""
         from adapters.base import FailureEvent
-        from orchestrator.host.poller import _bound_event
+        from orchestrator.host.intake import _bound_event
 
         long_error = "e" * (9 * 1024)
         event = FailureEvent(
@@ -3552,7 +3552,7 @@ class TestIngestBounds:
     def test_oversized_webhook_body_replaced_with_truncation_marker(self):
         """When original webhook body > 32 KB, raw_payload carries truncation marker."""
         from adapters.base import FailureEvent
-        from orchestrator.host.poller import _MAX_WEBHOOK_SLICE, raw_payload_for
+        from orchestrator.host.intake import _MAX_WEBHOOK_SLICE, _raw_payload
 
         event = FailureEvent(
             runnable_ref="u/x/y",
@@ -3563,7 +3563,7 @@ class TestIngestBounds:
         )
         # Build an original body whose serialized form exceeds _MAX_WEBHOOK_SLICE.
         oversized_original = {"path": "u/x/y", "padding": "x" * (_MAX_WEBHOOK_SLICE + 1)}
-        payload = raw_payload_for(event, original=oversized_original)
+        payload = _raw_payload(event, original=oversized_original)
 
         assert "webhook_truncated" in payload, (
             "Oversized original body must set webhook_truncated=True in raw_payload"
@@ -3578,7 +3578,7 @@ class TestIngestBounds:
     def test_normal_webhook_body_stored_inline(self):
         """A body within the 32 KB limit is stored verbatim in raw_payload['webhook']."""
         from adapters.base import FailureEvent
-        from orchestrator.host.poller import raw_payload_for
+        from orchestrator.host.intake import _raw_payload
 
         event = FailureEvent(
             runnable_ref="u/x/y",
@@ -3588,7 +3588,7 @@ class TestIngestBounds:
             engine_meta={},
         )
         small_original = {"path": "u/x/y", "job_id": "j", "error": "err"}
-        payload = raw_payload_for(event, original=small_original)
+        payload = _raw_payload(event, original=small_original)
 
         assert "webhook" in payload
         assert payload["webhook"] == small_original
@@ -3599,7 +3599,7 @@ class TestIngestBounds:
         import json as _json
 
         from adapters.base import FailureEvent
-        from orchestrator.host.poller import raw_payload_for
+        from orchestrator.host.intake import _raw_payload
 
         event = FailureEvent(
             runnable_ref="u/x/y",
@@ -3610,7 +3610,7 @@ class TestIngestBounds:
         )
         # Massive original — many times larger than any real Windmill body.
         huge_original = {"path": "u/x/y", "data": "y" * (200 * 1024)}
-        payload = raw_payload_for(event, original=huge_original)
+        payload = _raw_payload(event, original=huge_original)
 
         serialized = _json.dumps(payload)
         assert len(serialized) < 64 * 1024, (

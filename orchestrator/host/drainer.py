@@ -3,8 +3,8 @@
 Both Watch paths (push webhook + poll backstop) now INGEST durably: they write
 the failure to `maestro.failure_queue` and return immediately. The `Drainer`
 is the other half — a single background task that repeatedly CLAIMS due rows
-and processes them through the one routing surface (`route_and_handle`:
-Watch->Diagnose->Propose, stops before Apply) with retry/backoff -> dead-letter.
+and processes them through `FailureIntake.handle` (Watch->Diagnose->Propose, stops
+before Apply) with retry/backoff -> dead-letter.
 
 Why this exists
 ---------------
@@ -19,7 +19,7 @@ with an in-flight 'processing' row yields no new claims), so the pool can run
 claimed rows concurrently without two handlers racing on one Module.
 
 The class mirrors `Poller`'s lifecycle (start/stop + a single asyncio.Task) and
-is DI-friendly: `db`/`registry`/`hub` are injected; sync db helpers are offloaded
+is DI-friendly: `db`/`intake`/`hub` are injected; sync db helpers are offloaded
 with `asyncio.to_thread` exactly like the rest of the host.
 """
 
@@ -40,8 +40,7 @@ if str(_REPO) not in sys.path:
 
 from . import serialize  # noqa: E402
 from .events import EventHub  # noqa: E402
-from .poller import event_from_payload, route_and_handle  # noqa: E402
-from .registry import AgentRegistry  # noqa: E402
+from .intake import FailureIntake  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -108,7 +107,7 @@ class Drainer:
 
     def __init__(
         self,
-        registry: AgentRegistry,
+        intake: FailureIntake,
         db: Any,
         hub: EventHub,
         *,
@@ -116,7 +115,7 @@ class Drainer:
         max_attempts: int | None = None,
         interval_s: float | None = None,
     ):
-        self._registry = registry
+        self._intake = intake
         self._db = db
         self._hub = hub
         self._workers = workers or int(os.environ.get("MAESTRO_DRAINER_WORKERS", "6"))
@@ -202,13 +201,7 @@ class Drainer:
         """Process one claimed row end-to-end. Never raises."""
         row_id = row["id"]
         try:
-            event = event_from_payload(row.get("raw_payload") or {})
-            result = await route_and_handle(
-                self._registry,
-                event,
-                engine=row["engine"],
-                module_id=row.get("module_id"),
-            )
+            result = await self._intake.handle(row)
         except Exception as exc:  # noqa: BLE001 — failure here means retry/dead-letter
             await self._handle_failure(row, exc)
             return
