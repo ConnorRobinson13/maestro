@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 /** One Conway generation on a toroidal (wrapping) `cols`×`rows` board.
  * Returns the next board, a `born` mask (cells that turned on this generation —
- * drawn white), and the live count (used to detect stagnation). Pure + exported
+ * drawn crimson), and the live count (used to detect stagnation). Pure + exported
  * so the B3/S23 rules and wrap can be unit-tested without a canvas. */
 export function stepLife(grid: Uint8Array, cols: number, rows: number): { next: Uint8Array; born: Uint8Array; live: number } {
   const idx = (x: number, y: number) => ((y + rows) % rows) * cols + ((x + cols) % cols);
@@ -35,9 +35,8 @@ export function stepLife(grid: Uint8Array, cols: number, rows: number): { next: 
  * z-index 1) and solid card/section backgrounds occlude it, so it reads as a
  * living field only in the open gutters.
  *
- * Themed to Maestro's palette: live cells are red; a cell newly BORN this
- * generation flashes white before settling, giving the red field a drifting
- * white leading edge ("mainly the red and white"). Re-seeds if it stagnates so
+ * Live cells are ink; a cell newly BORN this generation is crimson for one tick
+ * before settling, giving the field a drifting leading edge. Re-seeds if it stagnates so
  * it never freezes empty. Honors `prefers-reduced-motion` — it paints a single
  * static seeded frame and never ticks. Bails cleanly where 2D canvas is
  * unavailable (e.g. jsdom under test), so it's inert rather than throwing.
@@ -52,7 +51,10 @@ export default function ConwayBackdrop() {
     if (!ctx) return;
 
     const CELL = 26; // px per cell (CSS pixels)
-    const DOT = 3.2; // dot radius
+    const DOT = 3.4; // dot radius
+    // Canvas fills can't resolve var(), so read the tokens once.
+    const css = getComputedStyle(canvas);
+    const INK = css.getPropertyValue("--ink").trim(), ACCENT = css.getPropertyValue("--accent").trim();
     let cols = 0, rows = 0;
     // Annotated to the default buffer type so reassigning `stepLife`'s result
     // (also a plain Uint8Array) type-checks under strict lib.dom generics.
@@ -88,7 +90,7 @@ export default function ConwayBackdrop() {
         for (let x = 0; x < cols; x++) {
           const i = idx(x, y);
           if (!grid[i]) continue;
-          ctx.fillStyle = born[i] ? "#FFFFFF" : "#CC2936";
+          ctx.fillStyle = born[i] ? ACCENT : INK;
           ctx.beginPath();
           ctx.arc(x * CELL + CELL / 2, y * CELL + CELL / 2, DOT, 0, Math.PI * 2);
           ctx.fill();

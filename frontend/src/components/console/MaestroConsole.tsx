@@ -7,8 +7,10 @@
  * red governance state machine, a syntax-highlighted diff, and keyboard nav
  * (Esc to dismiss, g→f fleet, g→d dlq).
  *
- * The design is inline-styled (not Tailwind); the port preserves that exactly
- * for fidelity. Data is fetched live from the Maestro host (@/lib/api) and
+ * The console is inline-styled (not Tailwind). Every colour, face and size is
+ * a token from ./console.css, which holds the "Connor Robinson" design system
+ * values: light ground, hairlines, square corners, no shadows. Crimson means
+ * negative, failed or destructive, and nothing else. Data is fetched live from the Maestro host (@/lib/api) and
  * mapped onto the design's view-model shapes via @/lib/adapt; ./viewmodel
  * supplies those shapes plus the pure presentational helpers (zoneMeta,
  * buildDiff, KIND_META, ...). ./screen-data owns each screen's fetch, guard
@@ -19,7 +21,7 @@
 
 import "./console.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FocusInput, HoverButton, HoverSpan, Icon, RoninMark, RoninMarkWhite } from "./ui";
+import { FocusInput, HoverButton, HoverSpan, Icon, RoninMark, RoninMarkMasthead } from "./ui";
 import { Tour, COCKPIT_TOUR } from "./Tour";
 import { RichText } from "./richtext";
 import CostPanel from "./CostPanel";
@@ -96,22 +98,30 @@ const CFG_VERB_DEFAULTS: Record<CfgVerb, "cheap" | "strong"> = {
   propose: "strong",
 };
 
-const MONO = "'JetBrains Mono', monospace";
-const SYNE = "'Syne', sans-serif";
+const MONO = "var(--font-console)";
+/** Headings: Fraunces with its axes pinned (see console.css). */
+const DISPLAY: React.CSSProperties = {
+  fontFamily: "var(--font-display)", fontVariationSettings: "var(--font-display-axes)",
+  fontWeight: 600, letterSpacing: "var(--tracking-display)", wordSpacing: "0.12em", lineHeight: 1.15,
+};
+/** The colour of an element's square state mark (`.mc-mark` in console.css).
+ * State is carried by the mark and the word; the word itself stays ink, since
+ * green and amber text is too faint to read on white. */
+const mark = (c: string) => ({ "--mark": c }) as React.CSSProperties;
 
 /** Chip color per recent-failure outcome (U-14 strip). Open/unresolved reads
- * as attention (amber), in-flight review as info (blue), landed states as
- * their terminal color. */
+ * as attention (amber), in-flight review as neutral, landed states as their
+ * terminal color. */
 const OUTCOME_COLORS: Record<FailureOutcome, string> = {
-  open: "#E0A03C",
-  pending: "#5BA0DE",
-  approved: "#5BA0DE",
-  applied: "#2FB67C",
-  rolled_back: "#B4B4BC",
-  rejected: "#8A8A92",
-  conflict: "#CC2936",
-  failed: "#CC2936",
-  blocked: "#CC2936",
+  open: "var(--warn)",
+  pending: "var(--ink-faint)",
+  approved: "var(--ink-faint)",
+  applied: "var(--good)",
+  rolled_back: "var(--ink-faint)",
+  rejected: "var(--ink-faint)",
+  conflict: "var(--bad)",
+  failed: "var(--bad)",
+  blocked: "var(--bad)",
 };
 
 /**
@@ -1079,37 +1089,37 @@ export default function MaestroConsole() {
 
   // ============================================================ render
   return (
-    <div className="mc-root" style={{ minHeight: "100vh", background: "#080809", color: "#EFEFEF", fontFamily: "'Hanken Grotesk', sans-serif", fontSize: "14px", WebkitFontSmoothing: "antialiased" }}>
+    <div className="mc-root" style={{ minHeight: "100vh", background: "var(--ground)", color: "var(--ink)", fontFamily: "var(--font-editorial)", lineHeight: 1.4, fontSize: "var(--text-base)", WebkitFontSmoothing: "antialiased" }}>
 
       {/* Ambient backdrop (decorative) — a faint Conway's Game of Life behind
           all content. */}
       <ConwayBackdrop />
 
       {/* MASTHEAD */}
-      <header style={{ position: "sticky", top: 0, zIndex: 20, display: "flex", alignItems: "center", gap: "20px", padding: "13px 28px", background: "rgba(8,8,9,0.82)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", borderBottom: "1px solid #1C1C22" }}>
-        <button onClick={() => go("fleet")} style={{ display: "flex", alignItems: "center", gap: "11px", background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit" }}>
-          <RoninMarkWhite height={40} style={{ flex: "none" }} />
+      <header style={{ position: "sticky", top: 0, zIndex: 20, display: "flex", alignItems: "center", gap: "20px", padding: "13px 28px", background: "var(--ground-sunken)", borderBottom: "1px solid var(--rule-strong)" }}>
+        <button onClick={() => go("fleet")} style={{ display: "flex", alignItems: "center", gap: "11px", background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit", fontFamily: MONO }}>
+          <RoninMarkMasthead height={40} style={{ flex: "none" }} />
           <div style={{ textAlign: "left" }}>
-            <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "15px", letterSpacing: "0.10em", color: "#EFEFEF", lineHeight: 1 }}>MAESTRO</div>
-            <div style={{ fontWeight: 500, fontSize: "7.5px", letterSpacing: "0.30em", color: "#CC2936", marginTop: "3px" }}>OPERATOR CONSOLE</div>
+            <div style={{ ...DISPLAY, fontSize: "var(--text-lg)", color: "var(--ink)", lineHeight: 1 }}>MAESTRO</div>
+            <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-console)", color: "var(--ink-muted)", lineHeight: 1.3, marginTop: "4px" }}>OPERATOR CONSOLE</div>
           </div>
         </button>
         <div style={{ flex: 1 }} />
         <ConnectionIndicator state={wsIndicator} />
-        <HoverButton onClick={() => setTourOpen(true)} aria-label="Take the tour" title="Take the tour" hoverStyle={{ borderColor: "#CC2936", color: "#EFEFEF" }} style={{ width: "30px", height: "30px", borderRadius: "7px", background: "#1C1C22", border: "1px solid #2A2A30", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONO, fontSize: "13px", fontWeight: 600, color: "#B4B4BC", flex: "none", cursor: "pointer", padding: 0 }}>?</HoverButton>
-        <HoverButton data-tour="settings" onClick={openSettings} aria-label="Settings" hoverStyle={{ borderColor: "#CC2936", color: "#EFEFEF" }} style={{ width: "30px", height: "30px", borderRadius: "7px", background: "#1C1C22", border: "1px solid #2A2A30", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONO, fontSize: "12px", color: "#B4B4BC", flex: "none", cursor: "pointer", padding: 0 }}><Icon size={15} paths={["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"]} /></HoverButton>
+        <HoverButton onClick={() => setTourOpen(true)} aria-label="Take the tour" title="Take the tour" hoverStyle={{ borderColor: "var(--ink)", color: "var(--ink)" }} style={{ width: "30px", height: "30px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", flex: "none", cursor: "pointer", padding: 0 }}>?</HoverButton>
+        <HoverButton data-tour="settings" onClick={openSettings} aria-label="Settings" hoverStyle={{ borderColor: "var(--ink)", color: "var(--ink)" }} style={{ width: "30px", height: "30px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)", flex: "none", cursor: "pointer", padding: 0 }}><Icon size={15} paths={["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"]} /></HoverButton>
       </header>
       {tourOpen && <Tour steps={COCKPIT_TOUR} onClose={closeTour} />}
 
       {/* SETTINGS DRAWER */}
       {settingsOpen && (
         <>
-          <div onClick={() => setSettingsOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(8,8,9,0.72)" }} />
-          <div style={{ position: "fixed", top: 0, right: 0, bottom: 0, zIndex: 50, width: "404px", maxWidth: "92vw", background: "#0D0D0F", borderLeft: "1px solid #1C1C22", display: "flex", flexDirection: "column", boxShadow: "-24px 0 60px rgba(0,0,0,0.55)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "18px 22px", borderBottom: "1px solid #1C1C22" }}>
-              <span style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "17px", color: "#EFEFEF" }}>Settings</span>
+          <div onClick={() => setSettingsOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40, background: "var(--scrim)" }} />
+          <div style={{ position: "fixed", top: 0, right: 0, bottom: 0, zIndex: 50, width: "404px", maxWidth: "92vw", background: "var(--ground-raised)", borderLeft: "1px solid var(--rule)", display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "18px 22px", borderBottom: "1px solid var(--rule)" }}>
+              <span style={{ ...DISPLAY, fontSize: "var(--text-xl)", color: "var(--ink)" }}>Settings</span>
               <div style={{ flex: 1 }} />
-              <HoverButton onClick={() => setSettingsOpen(false)} aria-label="Close" hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ width: "30px", height: "30px", display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "1px solid #2A2A30", cursor: "pointer", color: "#8A8A92" }}>
+              <HoverButton onClick={() => setSettingsOpen(false)} aria-label="Close" hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ width: "30px", height: "30px", display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", color: "var(--ink-muted)" }}>
                 <Icon paths={["M18 6 6 18M6 6l12 12"]} size={15} width={2} />
               </HoverButton>
             </div>
@@ -1117,7 +1127,7 @@ export default function MaestroConsole() {
               <Section title="Operator">
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   <SettingRow label="Operator token">
-                    <span style={{ fontFamily: MONO, fontSize: "12px", fontWeight: 600, color: tokenSet ? "#2FB67C" : "#8A8A92" }}>{tokenSet ? "set" : "not set"}</span>
+                    <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, color: tokenSet ? "var(--ink)" : "var(--ink-muted)" }}>{tokenSet ? "set" : "not set"}</span>
                   </SettingRow>
                   <div style={{ display: "flex", gap: "8px" }}>
                     <FocusInput
@@ -1128,22 +1138,22 @@ export default function MaestroConsole() {
                       placeholder="Paste operator token…"
                       aria-label="Operator token"
                       autoComplete="off"
-                      focusStyle={{ borderColor: "#3a3a42" }}
-                      style={{ flex: 1, minWidth: 0, padding: "9px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }}
+                      focusStyle={{ borderColor: "var(--ink-muted)" }}
+                      style={{ flex: 1, minWidth: 0, padding: "9px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }}
                     />
-                    <HoverButton onClick={setToken} disabled={!tokenInput.trim()} hoverStyle={{ background: "#E14250" }} style={{ padding: "9px 14px", border: "none", cursor: tokenInput.trim() ? "pointer" : "not-allowed", background: tokenInput.trim() ? "#CC2936" : "#5A1A20", color: "#fff", font: "inherit", fontSize: "13px", fontWeight: 600 }}>Set</HoverButton>
+                    <HoverButton onClick={setToken} disabled={!tokenInput.trim()} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "9px 14px", border: "none", cursor: tokenInput.trim() ? "pointer" : "not-allowed", background: tokenInput.trim() ? "var(--ink)" : "var(--ink-faint)", color: "var(--ink-inverse)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>Set</HoverButton>
                   </div>
                 </div>
               </Section>
               <Section title="Instance">
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <SettingRow label="Host"><span style={{ fontFamily: MONO, fontSize: "13px", color: "#DCDCE0" }}>{API_BASE}</span></SettingRow>
+                  <SettingRow label="Host"><span style={{ fontFamily: MONO, fontSize: "var(--text-sm)", color: "var(--ink)" }}>{API_BASE}</span></SettingRow>
                   <SettingRow label="Health">
-                    {health.status === "loading" && <span style={{ fontFamily: MONO, fontSize: "12px", color: "#58585E" }}>Loading…</span>}
-                    {health.status === "error" && <span style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>Unreachable</span>}
+                    {health.status === "loading" && <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>Loading…</span>}
+                    {health.status === "error" && <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>Unreachable</span>}
                     {health.status === "ready" && (
-                      <span style={{ display: "flex", alignItems: "center", gap: "8px", fontFamily: MONO, fontSize: "13px", color: "#DCDCE0" }}>
-                        <span style={{ width: "2px", height: "11px", background: health.data.ok ? "#2FB67C" : "#E14250" }} />
+                      <span style={{ display: "flex", alignItems: "center", gap: "8px", fontFamily: MONO, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                        <span style={{ width: "8px", height: "8px", background: health.data.ok ? "var(--good)" : "var(--bad)" }} />
                         {health.data.ok ? "ok" : "degraded"} · {health.data.agents} agent{health.data.agents === 1 ? "" : "s"}
                       </span>
                     )}
@@ -1153,61 +1163,61 @@ export default function MaestroConsole() {
                       invisible without reading the host's logs. */}
                   {health.status === "ready" && health.data.schema && (
                     <SettingRow label="Schema">
-                      <span style={{ display: "flex", alignItems: "center", gap: "8px", fontFamily: MONO, fontSize: "13px", color: "#DCDCE0" }}>
-                        <span style={{ width: "2px", height: "11px", background: health.data.schema.status === "ok" ? "#2FB67C" : "#E14250" }} />
+                      <span style={{ display: "flex", alignItems: "center", gap: "8px", fontFamily: MONO, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                        <span style={{ width: "8px", height: "8px", background: health.data.schema.status === "ok" ? "var(--good)" : "var(--bad)" }} />
                         {health.data.schema.applied ?? "none applied"}
                         {health.data.schema.status !== "ok" && ` · ${health.data.schema.status}`}
                       </span>
                     </SettingRow>
                   )}
                   {health.status === "ready" && health.data.schema && health.data.schema.status !== "ok" && (
-                    <div style={{ fontSize: "12px", color: "#F2697A" }}>{health.data.schema.detail}</div>
+                    <div style={{ fontSize: "var(--text-base)", color: "var(--bad)" }}>{health.data.schema.detail}</div>
                   )}
                 </div>
               </Section>
               <Section title="Admin">
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <HoverButton onClick={() => void reloadRegistryNow()} disabled={reloadBusy} hoverStyle={{ borderColor: "#3a3a42" }} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 13px", background: "#131318", border: "1px solid #2A2A30", color: reloadBusy ? "#58585E" : "#DCDCE0", cursor: reloadBusy ? "not-allowed" : "pointer", font: "inherit", fontSize: "13px", fontWeight: 600, textAlign: "left" }}>
+                  <HoverButton onClick={() => void reloadRegistryNow()} disabled={reloadBusy} hoverStyle={{ borderColor: "var(--ink-muted)" }} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: reloadBusy ? "var(--ink-muted)" : "var(--ink)", cursor: reloadBusy ? "not-allowed" : "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, textAlign: "left" }}>
                     <Icon paths={["M3 2v6h6", "M3 13a9 9 0 1 0 3-7.7L3 8"]} size={13} width={2} />
                     {reloadBusy ? "Reloading registry…" : "Reload registry"}
                   </HoverButton>
                   {reloadResult && reloadResult.ok && (
-                    <div style={{ fontSize: "12px", color: "#2FB67C" }}>Registry reloaded — {reloadResult.agents} agent{reloadResult.agents === 1 ? "" : "s"} loaded.</div>
+                    <div style={{ fontSize: "var(--text-base)", color: "var(--ink)" }}>Registry reloaded — {reloadResult.agents} agent{reloadResult.agents === 1 ? "" : "s"} loaded.</div>
                   )}
                   {reloadResult && !reloadResult.ok && (
-                    <div style={{ fontSize: "12px", color: "#F2697A" }}>{reloadResult.text}</div>
+                    <div style={{ fontSize: "var(--text-base)", color: "var(--bad)" }}>{reloadResult.text}</div>
                   )}
                 </div>
               </Section>
               <Section title="Archived modules">
                 <div style={{ display: "flex", flexDirection: "column", gap: "9px" }}>
-                  <div style={{ fontSize: "12px", color: "#8A8A92" }}>Archived Modules are off the board and their agents are dormant — no watching, no cost. History is preserved; restore anytime.</div>
-                  <HoverButton onClick={openArchived} hoverStyle={{ borderColor: "#3a3a42" }} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 13px", background: "#131318", border: "1px solid #2A2A30", color: "#DCDCE0", cursor: "pointer", font: "inherit", fontSize: "13px", fontWeight: 600, textAlign: "left" }}>
-                    <Icon paths={["M21 8v13H3V8", "M1 3h22v5H1z", "M10 12h4"]} size={14} stroke="#8A8A92" />
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Archived Modules are off the board and their agents are dormant — no watching, no cost. History is preserved; restore anytime.</div>
+                  <HoverButton onClick={openArchived} hoverStyle={{ borderColor: "var(--ink-muted)" }} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, textAlign: "left" }}>
+                    <Icon paths={["M21 8v13H3V8", "M1 3h22v5H1z", "M10 12h4"]} size={14} stroke="var(--ink-muted)" />
                     <span style={{ flex: 1 }}>View archived modules{archived.status === "ready" ? ` (${archived.data.length})` : ""}</span>
-                    <Icon paths={["M5 12h14", "M12 5l7 7-7 7"]} size={14} stroke="#8A8A92" />
+                    <Icon paths={["M5 12h14", "M12 5l7 7-7 7"]} size={14} stroke="var(--ink-muted)" />
                   </HoverButton>
                 </div>
               </Section>
               <Section title="Operator context">
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <div style={{ fontSize: "12px", color: "#8A8A92" }}>Team knowledge EVERY agent sees — domain facts, conventions, guardrails, glossary. It rides every diagnose / propose / converse call, so keep it short. It is readable without a token (like the rest of the cockpit&apos;s read surface) — never paste secrets here; use secret handles.</div>
-                  {gctx.status === "loading" && <span style={{ fontFamily: MONO, fontSize: "12px", color: "#58585E" }}>Loading…</span>}
-                  {gctx.status === "error" && <span style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>Could not load the global context.</span>}
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Team knowledge EVERY agent sees — domain facts, conventions, guardrails, glossary. It rides every diagnose / propose / converse call, so keep it short. It is readable without a token (like the rest of the cockpit&apos;s read surface) — never paste secrets here; use secret handles.</div>
+                  {gctx.status === "loading" && <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>Loading…</span>}
+                  {gctx.status === "error" && <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>Could not load the global context.</span>}
                   {gctx.status === "ready" && (
                     <>
-                      <textarea value={gctxDraft} onChange={(e) => setGctxDraft(e.target.value)} maxLength={gctx.data.max_chars} aria-label="Global operator context" rows={7} spellCheck={false} style={{ width: "100%", padding: "10px 12px", background: "#131318", border: "1px solid #24242B", color: "#DCDCE0", fontFamily: MONO, fontSize: "12px", outline: "none", resize: "vertical" }} />
+                      <textarea value={gctxDraft} onChange={(e) => setGctxDraft(e.target.value)} maxLength={gctx.data.max_chars} aria-label="Global operator context" rows={7} spellCheck={false} style={{ width: "100%", padding: "10px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", fontFamily: MONO, fontSize: "var(--text-xs)", resize: "vertical" }} />
                       <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                        <HoverButton onClick={() => void saveGlobalContext()} disabled={gctxBusy || gctxDraft === gctx.data.content} hoverStyle={{ background: "#E14250" }} style={{ padding: "8px 14px", border: "none", cursor: gctxBusy || gctxDraft === gctx.data.content ? "not-allowed" : "pointer", background: gctxBusy || gctxDraft === gctx.data.content ? "#5A1A20" : "#CC2936", color: "#fff", font: "inherit", fontSize: "12px", fontWeight: 600 }}>
+                        <HoverButton onClick={() => void saveGlobalContext()} disabled={gctxBusy || gctxDraft === gctx.data.content} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "8px 14px", border: "none", cursor: gctxBusy || gctxDraft === gctx.data.content ? "not-allowed" : "pointer", background: gctxBusy || gctxDraft === gctx.data.content ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600 }}>
                           {gctxBusy ? "Saving…" : "Save context"}
                         </HoverButton>
-                        <span style={{ fontFamily: MONO, fontSize: "11px", color: gctxDraft.length >= gctx.data.max_chars ? "#E0A03C" : "#58585E" }}>{`${gctxDraft.length} / ${gctx.data.max_chars}`}</span>
+                        <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: gctxDraft.length >= gctx.data.max_chars ? "var(--ink)" : "var(--ink-muted)" }}>{`${gctxDraft.length} / ${gctx.data.max_chars}`}</span>
                       </div>
                       {gctxResult?.ok && (
-                        <div style={{ fontSize: "12px", color: "#2FB67C" }}>Context saved — every agent&apos;s next LLM call carries it.</div>
+                        <div style={{ fontSize: "var(--text-base)", color: "var(--ink)" }}>Context saved — every agent&apos;s next LLM call carries it.</div>
                       )}
                       {gctxResult && !gctxResult.ok && (
-                        <div style={{ fontSize: "12px", color: "#F2697A" }}>{gctxResult.text}</div>
+                        <div style={{ fontSize: "var(--text-base)", color: "var(--bad)" }}>{gctxResult.text}</div>
                       )}
                     </>
                   )}
@@ -1220,8 +1230,8 @@ export default function MaestroConsole() {
                 </div>
               </Section>
             </div>
-            <div style={{ padding: "16px 22px", borderTop: "1px solid #1C1C22", display: "flex", alignItems: "center", gap: "12px" }}>
-              <HoverButton onClick={clearToken} disabled={!tokenSet} hoverStyle={{ background: "rgba(204,41,54,0.10)" }} style={{ padding: "9px 14px", background: "none", border: "1px solid rgba(204,41,54,0.34)", color: tokenSet ? "#E14250" : "#58585E", cursor: tokenSet ? "pointer" : "not-allowed", font: "inherit", fontSize: "13px", fontWeight: 600 }}>Sign out</HoverButton>
+            <div style={{ padding: "16px 22px", borderTop: "1px solid var(--rule)", display: "flex", alignItems: "center", gap: "12px" }}>
+              <HoverButton onClick={clearToken} disabled={!tokenSet} hoverStyle={{ background: "var(--bad-dim)" }} style={{ padding: "9px 14px", background: "none", border: `1px solid ${tokenSet ? "var(--bad)" : "var(--rule-strong)"}`, color: tokenSet ? "var(--bad)" : "var(--ink-muted)", cursor: tokenSet ? "pointer" : "not-allowed", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>Sign out</HoverButton>
               <div style={{ flex: 1 }} />
             </div>
           </div>
@@ -1230,16 +1240,16 @@ export default function MaestroConsole() {
 
       {/* FULL-SCREEN CONVERSE */}
       {chatExpanded && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(8,8,9,0.86)", display: "flex", flexDirection: "column", padding: "28px" }}>
-          <div style={{ flex: 1, minHeight: 0, width: "100%", maxWidth: "920px", margin: "0 auto", display: "flex", flexDirection: "column", background: "#0D0D0F", border: "1px solid #2A2A30", boxShadow: "0 24px 70px rgba(0,0,0,0.55)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "11px", padding: "16px 20px", borderBottom: "1px solid #1C1C22", background: "#131318" }}>
-              <Icon paths={["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"]} size={17} stroke="#8A8A92" />
+        <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "var(--scrim)", display: "flex", flexDirection: "column", padding: "28px" }}>
+          <div style={{ flex: 1, minHeight: 0, width: "100%", maxWidth: "920px", margin: "0 auto", display: "flex", flexDirection: "column", background: "var(--ground-raised)", border: "1px solid var(--rule)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "11px", padding: "16px 20px", borderBottom: "1px solid var(--rule)", background: "var(--ground-sunken)" }}>
+              <Icon paths={["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"]} size={17} stroke="var(--ink-muted)" />
               <div>
-                <div style={{ fontSize: "15px", fontWeight: 600, color: "#EFEFEF" }}>Converse with {curM?.composer ?? "…"}</div>
-                <div style={{ fontFamily: MONO, fontSize: "11px", color: "#58585E", marginTop: "2px" }}>{curM?.name ?? ""} · operator agent</div>
+                <div style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--ink)" }}>Converse with {curM?.composer ?? "…"}</div>
+                <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "2px" }}>{curM?.name ?? ""} · operator agent</div>
               </div>
               <div style={{ flex: 1 }} />
-              <HoverButton onClick={() => setChatExpanded(false)} aria-label="Collapse chat" hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "7px 12px", background: "none", border: "1px solid #2A2A30", cursor: "pointer", color: "#8A8A92", font: "inherit", fontSize: "12px" }}>
+              <HoverButton onClick={() => setChatExpanded(false)} aria-label="Collapse chat" hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "7px 12px", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", color: "var(--ink-muted)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)" }}>
                 <Icon paths={["M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"]} size={14} />Minimize
               </HoverButton>
             </div>
@@ -1250,10 +1260,10 @@ export default function MaestroConsole() {
               {chatPending && <TypingBubble size="lg" />}
             </div>
             <AllowInvokeToggle on={allowInvoke} onClick={() => setAllowInvoke((v) => !v)} />
-            <div style={{ padding: "16px 20px", borderTop: "1px solid #1C1C22", display: "flex", gap: "10px" }}>
-              <FocusInput value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendChat(); }} disabled={chatPending} placeholder="Ask about runs, failures, the fix…" focusStyle={{ borderColor: "#3a3a42" }} style={{ flex: 1, padding: "13px 15px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "14px", outline: "none" }} />
-              <HoverButton onClick={sendChat} disabled={chatPending} hoverStyle={{ background: "#E14250" }} style={{ padding: "13px 18px", border: "none", cursor: chatPending ? "not-allowed" : "pointer", background: chatPending ? "#5A1A20" : "#CC2936", color: "#fff", display: "flex", alignItems: "center", gap: "8px", font: "inherit", fontSize: "14px", fontWeight: 600 }}>
-                {chatPending ? "Sending…" : "Send"}<Icon paths={["m22 2-7 20-4-9-9-4Z", "M22 2 11 13"]} size={15} stroke="#fff" width={2} />
+            <div style={{ padding: "16px 20px", borderTop: "1px solid var(--rule)", display: "flex", gap: "10px" }}>
+              <FocusInput value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendChat(); }} disabled={chatPending} placeholder="Ask about runs, failures, the fix…" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ flex: 1, padding: "13px 15px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
+              <HoverButton onClick={sendChat} disabled={chatPending} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "13px 18px", border: "none", cursor: chatPending ? "not-allowed" : "pointer", background: chatPending ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", display: "flex", alignItems: "center", gap: "8px", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>
+                {chatPending ? "Sending…" : "Send"}<Icon paths={["m22 2-7 20-4-9-9-4Z", "M22 2 11 13"]} size={15} stroke="var(--ink-inverse)" width={2} />
               </HoverButton>
             </div>
           </div>
@@ -1267,23 +1277,23 @@ export default function MaestroConsole() {
           {/* ========== FLEET ========== */}
           {screen === "fleet" && (
             <div data-tour="board" style={{ position: "relative", maxWidth: "1040px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "22px" }}>
-              <RoninMark width={200} style={{ position: "absolute", top: "-26px", right: "-24px", opacity: 0.045, pointerEvents: "none", userSelect: "none" }} />
+              <RoninMark width={200} style={{ position: "absolute", top: "-26px", right: "-24px", opacity: 0.035, pointerEvents: "none", userSelect: "none" }} />
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "24px" }}>
                 <div>
-                  <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "27px", color: "#EFEFEF", letterSpacing: "-0.01em" }}>What needs your attention</div>
-                  <div style={{ fontSize: "13px", color: "#8A8A92", marginTop: "7px" }}>Every workflow runs under a 1:1 operator agent. Red and amber rise to the top.</div>
+                  <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)" }}>What needs your attention</div>
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "7px" }}>Every workflow runs under a 1:1 operator agent. Red and amber rise to the top.</div>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "10px" }}>
-                  <div style={{ fontFamily: MONO, fontSize: "12px", color: "#58585E" }}>{fleet.status === "ready" ? `${fleet.data.length} modules · 1 operator each` : ""}</div>
+                  <div style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{fleet.status === "ready" ? `${fleet.data.length} modules · 1 operator each` : ""}</div>
                   <div style={{ display: "flex", gap: "8px" }}>
                     {fleet.status === "ready" && (
-                      <HoverButton data-tour="onboard" onClick={openOnboard} hoverStyle={{ background: "#E14250" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "6px 11px", background: "#CC2936", border: "none", cursor: "pointer", font: "inherit", fontSize: "12px", fontWeight: 600, color: "#fff" }}>
-                        <Icon paths={["M12 5v14", "M5 12h14"]} size={13} width={2} stroke="#fff" />
+                      <HoverButton data-tour="onboard" onClick={openOnboard} hoverStyle={{ background: "var(--ink-muted)" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "6px 11px", background: "var(--ink)", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--ink-inverse)" }}>
+                        <Icon paths={["M12 5v14", "M5 12h14"]} size={13} width={2} stroke="var(--ink-inverse)" />
                         New module
                       </HoverButton>
                     )}
                     {fleet.status === "ready" && fleet.data.length > 0 && (
-                      <HoverButton onClick={() => { const open = !allGroupsOpen; setOpenGroups({ red: open, yellow: open, green: open, offline: open }); }} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "6px 11px", background: "#131318", border: "1px solid #2A2A30", cursor: "pointer", font: "inherit", fontSize: "12px", color: "#B4B4BC" }}>
+                      <HoverButton onClick={() => { const open = !allGroupsOpen; setOpenGroups({ red: open, yellow: open, green: open, offline: open }); }} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "6px 11px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
                         <span style={{ transform: allGroupsOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 160ms ease", display: "inline-flex" }}><Icon paths={["m6 9 6 6 6-6"]} size={13} width={2} /></span>
                         {allGroupsOpen ? "Collapse all" : "Expand all"}
                       </HoverButton>
@@ -1304,7 +1314,7 @@ export default function MaestroConsole() {
                   title="No modules registered yet"
                   detail="Pick a workspace and a runnable to bring your first Module under an operator agent."
                   action={
-                    <HoverButton onClick={openOnboard} hoverStyle={{ background: "#E14250" }} style={{ marginTop: "16px", padding: "9px 16px", border: "none", background: "#CC2936", color: "#fff", cursor: "pointer", font: "inherit", fontSize: "13px", fontWeight: 600 }}>
+                    <HoverButton onClick={openOnboard} hoverStyle={{ background: "var(--ink-muted)" }} style={{ marginTop: "16px", padding: "9px 16px", border: "none", background: "var(--ink)", color: "var(--ink-inverse)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>
                       Onboard a module
                     </HoverButton>
                   }
@@ -1327,8 +1337,8 @@ export default function MaestroConsole() {
                 return (
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "2px" }}>
                   {/* filter bar — one labeled dropdown per dimension (AND-composed) */}
-                  <div data-tour="filters" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "10px 12px", border: "1px solid #1C1C22", background: "#0D0D0F" }}>
-                    <span style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginRight: "2px" }}>Filter</span>
+                  <div data-tour="filters" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "10px 12px", border: "1px solid var(--rule)", background: "var(--ground-raised)" }}>
+                    <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginRight: "2px" }}>Filter</span>
                     <FilterSelect label="Engine" value={ff.engine} options={engines.map((e) => ({ value: e as string, label: e as string }))} onChange={(v) => setFleetFilter((s) => ({ ...s, engine: v }))} />
                     <FilterSelect label="Workspace" value={ff.workspace} options={workspaces.map((w) => ({ value: w, label: w === "" ? "default workspace" : w }))} onChange={(v) => setFleetFilter((s) => ({ ...s, workspace: v }))} />
                     <FilterSelect label="Rail" value={ff.zone} options={(["green", "yellow", "red"] as const).map((z) => ({ value: z, label: z }))} onChange={(v) => setFleetFilter((s) => ({ ...s, zone: v as WireZone | null }))} />
@@ -1336,8 +1346,8 @@ export default function MaestroConsole() {
                     <div style={{ flex: 1 }} />
                     {anyFilter && (
                       <>
-                        <span style={{ fontFamily: MONO, fontSize: "11px", color: "#8A8A92" }}>{filtered.length} of {all.length}</span>
-                        <HoverSpan onClick={() => setFleetFilter({ engine: null, workspace: null, zone: null, status: null })} hoverStyle={{ color: "#EFEFEF" }} style={{ textDecoration: "underline", cursor: "pointer", fontSize: "11.5px", color: "#B4B4BC" }}>Clear</HoverSpan>
+                        <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{filtered.length} of {all.length}</span>
+                        <HoverSpan onClick={() => setFleetFilter({ engine: null, workspace: null, zone: null, status: null })} hoverStyle={{ color: "var(--ink)" }} style={{ fontFamily: MONO, textDecoration: "underline", cursor: "pointer", fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>Clear</HoverSpan>
                       </>
                     )}
                   </div>
@@ -1345,42 +1355,42 @@ export default function MaestroConsole() {
                     const mods = filtered.filter((m) => m.status === d.key);
                     const open = !!openGroups[d.key];
                     const zc = D.zoneMeta(d.z).c;
-                    const border = d.key === "red" && mods.length ? "rgba(204,41,54,0.32)" : "#1C1C22";
+                    const border = d.key === "red" && mods.length ? "var(--bad)" : "var(--rule)";
                     return (
-                      <div key={d.key} style={{ border: `1px solid ${border}`, background: "#0D0D0F" }}>
-                        <HoverButton onClick={() => setOpenGroups((s) => ({ ...s, [d.key]: !s[d.key] }))} hoverStyle={{ background: "rgba(255,255,255,0.03)" }} style={{ display: "flex", alignItems: "center", gap: "18px", width: "100%", padding: "16px 20px", background: "none", border: "none", cursor: "pointer", font: "inherit", textAlign: "left" }}>
-                          <span style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "32px", color: mods.length ? zc : "#484850", lineHeight: 1, minWidth: "40px" }}>{mods.length}</span>
+                      <div key={d.key} style={{ border: `1px solid ${border}`, background: "var(--ground-raised)" }}>
+                        <HoverButton onClick={() => setOpenGroups((s) => ({ ...s, [d.key]: !s[d.key] }))} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ display: "flex", alignItems: "center", gap: "18px", width: "100%", padding: "16px 20px", background: "none", border: "none", cursor: "pointer", font: "inherit", textAlign: "left" }}>
+                          <span style={{ fontFamily: MONO, fontWeight: 600, letterSpacing: "var(--tracking-display)", fontSize: "var(--text-2xl)", color: !mods.length ? "var(--ink-faint)" : d.key === "red" ? "var(--bad)" : "var(--ink)", lineHeight: 1, minWidth: "40px" }}>{mods.length}</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: "15px", fontWeight: 600, color: "#EFEFEF" }}>{d.label}</div>
-                            <div style={{ fontSize: "12px", color: "#8A8A92", marginTop: "2px" }}>{d.sub}</div>
+                            <div style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--ink)", ...mark(mods.length ? zc : "var(--rule-strong)") }} className="mc-mark">{d.label}</div>
+                            <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "2px" }}>{d.sub}</div>
                           </div>
-                          <span style={{ fontFamily: MONO, fontSize: "11px", color: "#58585E" }}>{open ? "Hide" : mods.length ? "Show" : ""}</span>
-                          <span style={{ flex: "none", transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 160ms ease", display: "inline-flex" }}><Icon paths={["m6 9 6 6 6-6"]} size={18} stroke="#58585E" width={2} /></span>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{open ? "Hide" : mods.length ? "Show" : ""}</span>
+                          <span style={{ flex: "none", transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 160ms ease", display: "inline-flex" }}><Icon paths={["m6 9 6 6 6-6"]} size={18} stroke="var(--ink-muted)" width={2} /></span>
                         </HoverButton>
                         {open && (
-                          <div style={{ borderTop: "1px solid #1C1C22" }}>
+                          <div style={{ borderTop: "1px solid var(--rule)" }}>
                             {mods.map((m) => {
                               const zm = D.zoneMeta(m.applyZone);
                               const offline = m.status === "offline";
                               return (
-                                <HoverButton key={m.id} onClick={() => openModule(m.id)} hoverStyle={{ background: "rgba(255,255,255,0.03)" }} style={{ display: "flex", alignItems: "center", gap: "14px", width: "100%", padding: "14px 20px", background: "none", border: "none", borderBottom: "1px solid #131318", cursor: "pointer", font: "inherit", textAlign: "left" }}>
+                                <HoverButton key={m.id} onClick={() => openModule(m.id)} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ display: "flex", alignItems: "center", gap: "14px", width: "100%", padding: "14px 20px", background: "none", border: "none", borderBottom: "1px solid var(--rule)", cursor: "pointer", font: "inherit", textAlign: "left" }}>
                                   <div style={{ flex: 1, minWidth: 0, opacity: offline ? 0.62 : 1 }}>
                                     <div style={{ display: "flex", alignItems: "baseline", gap: "11px" }}>
-                                      <span style={{ fontFamily: MONO, fontSize: "14px", fontWeight: 500, color: "#EFEFEF" }}>{m.name}</span>
-                                      <span title={`Operator agent — converse with ${m.composer}`} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontFamily: MONO, fontSize: "10px", letterSpacing: "0.1em", textTransform: "uppercase", color: "#58585E" }}><Icon paths={["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"]} size={10} stroke="#58585E" />{m.composer}</span>
-                                      {offline && <span style={{ fontFamily: MONO, fontSize: "9.5px", letterSpacing: "0.1em", textTransform: "uppercase", color: "#8A8A92", padding: "1px 7px", border: "1px dashed #3a3a42", borderRadius: "4px" }}>agent offline</span>}
+                                      <span style={{ fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 500, color: "var(--ink)" }}>{m.name}</span>
+                                      <span title={`Operator agent — converse with ${m.composer}`} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)" }}><Icon paths={["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"]} size={10} stroke="var(--ink-muted)" />{m.composer}</span>
+                                      {offline && <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)", padding: "1px 7px", border: "1px dashed var(--ink-muted)" }}>agent offline</span>}
                                     </div>
-                                    <div style={{ fontFamily: MONO, fontSize: "11px", color: "#58585E", marginTop: "3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{`${m.engine || "windmill"}${m.workspace ? ` · ${m.workspace}` : ""} · ${m.runnable}`}</div>
+                                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{`${m.engine || "windmill"}${m.workspace ? ` · ${m.workspace}` : ""} · ${m.runnable}`}</div>
                                   </div>
-                                  <span style={{ fontSize: "11px", color: "#8A8A92", padding: "3px 9px", border: "1px solid #2A2A30", flex: "none" }}>Apply <span style={{ color: zm.c, fontWeight: 600 }}>{zm.label}</span></span>
+                                  <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", padding: "3px 9px", border: "1px solid var(--rule)", flex: "none" }}>Apply <span className="mc-mark" style={{ ...mark(zm.c), color: "var(--ink)", fontWeight: 600 }}>{zm.label}</span></span>
                                   {m.pending > 0 && m.prop && (
-                                    <HoverSpan onClick={(e) => { e.stopPropagation(); openProposal(m.prop!); }} hoverStyle={{ background: "rgba(224,160,60,0.18)" }} style={{ fontSize: "11px", fontWeight: 600, color: "#E0A03C", padding: "4px 10px", border: "1px solid rgba(224,160,60,0.34)", background: "rgba(224,160,60,0.10)", cursor: "pointer", flex: "none" }}>{m.pending} {m.pending === 1 ? "proposal" : "proposals"} ›</HoverSpan>
+                                    <HoverSpan onClick={(e) => { e.stopPropagation(); openProposal(m.prop!); }} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600, color: "var(--ink)", padding: "4px 10px", border: "1px solid var(--warn)", background: "var(--ground-raised)", cursor: "pointer", flex: "none" }}>{m.pending} {m.pending === 1 ? "proposal" : "proposals"} ›</HoverSpan>
                                   )}
-                                  <span style={{ flex: "none", display: "inline-flex" }}><Icon paths={["m9 18 6-6-6-6"]} size={16} stroke="#484850" width={1.75} /></span>
+                                  <span style={{ flex: "none", display: "inline-flex" }}><Icon paths={["m9 18 6-6-6-6"]} size={16} stroke="var(--ink-muted)" width={1.75} /></span>
                                 </HoverButton>
                               );
                             })}
-                            {mods.length === 0 && <div style={{ padding: "15px 20px", fontSize: "12.5px", color: "#58585E" }}>{anyFilter ? "No modules in this state match the filter." : "No modules in this state."}</div>}
+                            {mods.length === 0 && <div style={{ padding: "15px 20px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>{anyFilter ? "No modules in this state match the filter." : "No modules in this state."}</div>}
                           </div>
                         )}
                       </div>
@@ -1396,18 +1406,18 @@ export default function MaestroConsole() {
           {screen === "onboard" && (
             <div style={{ maxWidth: "820px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "20px" }}>
               <div>
-                <HoverButton onClick={() => go("fleet")} hoverStyle={{ color: "#EFEFEF" }} style={{ display: "flex", alignItems: "center", gap: "6px", padding: 0, background: "none", border: "none", cursor: "pointer", font: "inherit", fontSize: "12px", color: "#8A8A92" }}>
+                <HoverButton onClick={() => go("fleet")} hoverStyle={{ color: "var(--ink)" }} style={{ display: "flex", alignItems: "center", gap: "6px", padding: 0, background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
                   <Icon paths={["m15 18-6-6 6-6"]} size={14} width={2} />Fleet
                 </HoverButton>
-                <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "27px", color: "#EFEFEF", letterSpacing: "-0.01em", marginTop: "10px" }}>Onboard a module</div>
-                <div style={{ fontSize: "13px", color: "#8A8A92", marginTop: "7px" }}>Pick a workspace and a runnable — its 1:1 operator agent registers live, no restart.</div>
+                <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)", marginTop: "10px" }}>Onboard a module</div>
+                <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "7px" }}>Pick a workspace and a runnable — its 1:1 operator agent registers live, no restart.</div>
               </div>
 
               {/* 1 · engine + workspace */}
-              <div style={{ border: "1px solid #1C1C22", background: "#0D0D0F", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
-                <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E" }}>1 · Engine & workspace</div>
+              <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>1 · Engine & workspace</div>
                 <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontFamily: MONO, fontSize: "12px", color: "#DCDCE0", padding: "8px 12px", background: "#131318", border: "1px solid #2A2A30" }}>windmill</span>
+                  <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink)", padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule)" }}>windmill</span>
                   <FocusInput
                     value={obWorkspace}
                     onChange={(e) => {
@@ -1422,23 +1432,23 @@ export default function MaestroConsole() {
                     onKeyDown={(e) => { if (e.key === "Enter") void browseRunnables(); }}
                     placeholder="Workspace — leave blank for the host default"
                     aria-label="Engine workspace"
-                    focusStyle={{ borderColor: "#3a3a42" }}
-                    style={{ flex: 1, minWidth: "220px", padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }}
+                    focusStyle={{ borderColor: "var(--ink-muted)" }}
+                    style={{ flex: 1, minWidth: "220px", padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }}
                   />
-                  <HoverButton onClick={() => void browseRunnables()} disabled={obRunnables?.status === "loading"} hoverStyle={{ background: "#E14250" }} style={{ padding: "8px 14px", border: "none", cursor: obRunnables?.status === "loading" ? "not-allowed" : "pointer", background: obRunnables?.status === "loading" ? "#5A1A20" : "#CC2936", color: "#fff", font: "inherit", fontSize: "13px", fontWeight: 600 }}>
+                  <HoverButton onClick={() => void browseRunnables()} disabled={obRunnables?.status === "loading"} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "8px 14px", border: "none", cursor: obRunnables?.status === "loading" ? "not-allowed" : "pointer", background: obRunnables?.status === "loading" ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>
                     {obRunnables?.status === "loading" ? "Browsing…" : "Browse runnables"}
                   </HoverButton>
                 </div>
               </div>
 
               {/* 2 · pick a runnable */}
-              <div style={{ border: "1px solid #1C1C22", background: "#0D0D0F", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
-                <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E" }}>2 · Runnable</div>
-                {obRunnables === null && <div style={{ fontSize: "12.5px", color: "#58585E" }}>Browse a workspace to list its scripts and flows.</div>}
-                {obRunnables?.status === "loading" && <div style={{ fontSize: "12.5px", color: "#B4B4BC" }}>Loading runnables…</div>}
-                {obRunnables?.status === "error" && <div role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>{obRunnables.error}</div>}
+              <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>2 · Runnable</div>
+                {obRunnables === null && <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Browse a workspace to list its scripts and flows.</div>}
+                {obRunnables?.status === "loading" && <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Loading runnables…</div>}
+                {obRunnables?.status === "error" && <div role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>{obRunnables.error}</div>}
                 {obRunnables?.status === "ready" && obRunnables.data.length === 0 && (
-                  <div style={{ fontSize: "12.5px", color: "#58585E" }}>No runnables in this workspace.</div>
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>No runnables in this workspace.</div>
                 )}
                 {obRunnables?.status === "ready" && obRunnables.data.length > 0 && (() => {
                   const allRefs = obRunnables.data.map((r) => r.ref);
@@ -1446,22 +1456,22 @@ export default function MaestroConsole() {
                   return (
                   <div>
                     {/* select-all header — check any number, then onboard them in one go */}
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 13px", borderBottom: "1px solid #1C1C22" }}>
-                      <HoverSpan onClick={() => { setObBatch(null); if (!allSelected && allRefs.length > 1) { setObName(""); setObComposer(""); } setObSelected(allSelected ? [] : allRefs); }} hoverStyle={{ color: "#EFEFEF" }} style={{ fontSize: "11.5px", color: "#B4B4BC", cursor: "pointer", textDecoration: "underline" }}>{allSelected ? "Clear all" : "Select all"}</HoverSpan>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 13px", borderBottom: "1px solid var(--rule)" }}>
+                      <HoverSpan onClick={() => { setObBatch(null); if (!allSelected && allRefs.length > 1) { setObName(""); setObComposer(""); } setObSelected(allSelected ? [] : allRefs); }} hoverStyle={{ color: "var(--ink)" }} style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", cursor: "pointer", textDecoration: "underline" }}>{allSelected ? "Clear all" : "Select all"}</HoverSpan>
                       <div style={{ flex: 1 }} />
-                      {obSelected.length > 0 && <span style={{ fontFamily: MONO, fontSize: "11px", color: "#8A8A92" }}>{obSelected.length} selected</span>}
+                      {obSelected.length > 0 && <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{obSelected.length} selected</span>}
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", maxHeight: "300px", overflowY: "auto" }}>
                     {obRunnables.data.map((r) => {
                       const selected = obSelected.includes(r.ref);
                       return (
-                        <HoverButton key={r.ref} onClick={() => { const nextLen = selected ? obSelected.length - 1 : obSelected.length + 1; setObBatch(null); if (nextLen > 1) { setObName(""); setObComposer(""); } setObSelected((s) => selected ? s.filter((x) => x !== r.ref) : [...s, r.ref]); }} aria-pressed={selected} hoverStyle={{ background: "rgba(255,255,255,0.03)" }} style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", padding: "11px 13px", background: selected ? "rgba(204,41,54,0.10)" : "none", border: "none", borderLeft: selected ? "2px solid #CC2936" : "2px solid transparent", borderBottom: "1px solid #131318", cursor: "pointer", font: "inherit", textAlign: "left" }}>
-                          <span style={{ width: "13px", height: "13px", flex: "none", borderRadius: "3px", border: `1.5px solid ${selected ? "#CC2936" : "#484850"}`, background: selected ? "#CC2936" : "transparent", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{selected && <Icon paths={["M20 6 9 17l-5-5"]} size={9} stroke="#fff" width={3} />}</span>
+                        <HoverButton key={r.ref} onClick={() => { const nextLen = selected ? obSelected.length - 1 : obSelected.length + 1; setObBatch(null); if (nextLen > 1) { setObName(""); setObComposer(""); } setObSelected((s) => selected ? s.filter((x) => x !== r.ref) : [...s, r.ref]); }} aria-pressed={selected} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", padding: "11px 13px", background: selected ? "var(--ground-sunken)" : "none", border: "none", borderLeft: selected ? "2px solid var(--ink)" : "2px solid transparent", borderBottom: "1px solid var(--rule)", cursor: "pointer", font: "inherit", textAlign: "left" }}>
+                          <span style={{ width: "13px", height: "13px", flex: "none", border: `1.5px solid ${selected ? "var(--ink)" : "var(--rule-strong)"}`, background: selected ? "var(--ink)" : "transparent", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{selected && <Icon paths={["M20 6 9 17l-5-5"]} size={9} stroke="var(--ink-inverse)" width={3} />}</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <span style={{ fontFamily: MONO, fontSize: "13px", color: "#EFEFEF" }}>{r.ref}</span>
-                            {r.summary && <div style={{ fontSize: "11.5px", color: "#8A8A92", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.summary}</div>}
+                            <span style={{ fontFamily: MONO, fontSize: "var(--text-sm)", color: "var(--ink)" }}>{r.ref}</span>
+                            {r.summary && <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.summary}</div>}
                           </div>
-                          <span style={{ fontFamily: MONO, fontSize: "10px", letterSpacing: "0.1em", textTransform: "uppercase", color: "#8A8A92", padding: "2px 8px", border: "1px solid #2A2A30", flex: "none" }}>{r.kind}</span>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)", padding: "2px 8px", border: "1px solid var(--rule)", flex: "none" }}>{r.kind}</span>
                         </HoverButton>
                       );
                     })}
@@ -1472,61 +1482,61 @@ export default function MaestroConsole() {
               </div>
 
               {/* 3 · configure + create */}
-              <div style={{ border: "1px solid #1C1C22", background: "#0D0D0F", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-                <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E" }}>3 · Configure</div>
+              <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>3 · Configure</div>
                 {obSelected.length > 1 ? (
-                  <div style={{ padding: "11px 13px", background: "#131318", border: "1px solid #24242B", fontSize: "12.5px", color: "#B4B4BC" }}>
-                    Onboarding <strong style={{ color: "#EFEFEF", fontWeight: 600 }}>{obSelected.length}</strong> runnables — each is auto-named from its ref and gets an auto-assigned operator <strong style={{ color: "#8A8A92", fontWeight: 600 }}>agent</strong>. The apply zone and secret below apply to all of them.
+                  <div style={{ padding: "11px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>
+                    Onboarding <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{obSelected.length}</strong> runnables — each is auto-named from its ref and gets an auto-assigned operator <strong style={{ color: "var(--ink-muted)", fontWeight: 700 }}>agent</strong>. The apply zone and secret below apply to all of them.
                   </div>
                 ) : (
                   <>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                      <FocusInput value={obName} onChange={(e) => setObName(e.target.value)} placeholder={obSelected.length === 1 ? `Name — default: ${obSelected[0].split("/").pop()}` : "Module name (optional)"} aria-label="Module name" focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
-                      <FocusInput value={obComposer} onChange={(e) => setObComposer(e.target.value)} placeholder="Agent name — blank to auto-assign" aria-label="Composer name" title="The operator agent's name — a composer, e.g. Bach. You converse with the module by this name." focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
+                      <FocusInput value={obName} onChange={(e) => setObName(e.target.value)} placeholder={obSelected.length === 1 ? `Name — default: ${obSelected[0].split("/").pop()}` : "Module name (optional)"} aria-label="Module name" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
+                      <FocusInput value={obComposer} onChange={(e) => setObComposer(e.target.value)} placeholder="Agent name — blank to auto-assign" aria-label="Composer name" title="The operator agent's name — a composer, e.g. Bach. You converse with the module by this name." focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
                     </div>
-                    <div style={{ fontSize: "11px", color: "#58585E", marginTop: "-4px" }}>Each module gets an operator <strong style={{ color: "#8A8A92", fontWeight: 600 }}>agent</strong> named after a composer — that&apos;s the name you converse with. Leave blank to auto-assign one. <em style={{ color: "#8A8A92" }}>Tip: select several runnables to onboard them in one go.</em></div>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "-4px" }}>Each module gets an operator <strong style={{ color: "var(--ink-muted)", fontWeight: 700 }}>agent</strong> named after a composer — that&apos;s the name you converse with. Leave blank to auto-assign one. <em style={{ color: "var(--ink-muted)" }}>Tip: select several runnables to onboard them in one go.</em></div>
                   </>
                 )}
-                <FocusInput value={obSecret} onChange={(e) => setObSecret(e.target.value)} placeholder="Secret handle — blank for the engine default" aria-label="Secret handle" focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
+                <FocusInput value={obSecret} onChange={(e) => setObSecret(e.target.value)} placeholder="Secret handle — blank for the engine default" aria-label="Secret handle" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
                 <div>
-                  <div style={{ fontSize: "12px", color: "#8A8A92", marginBottom: "8px" }}>Apply zone — the Module&apos;s autonomy ceiling</div>
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginBottom: "8px" }}>Apply zone — the Module&apos;s autonomy ceiling</div>
                   <div style={{ display: "flex", gap: "8px" }}>
                     {(["green", "yellow", "red"] as const).map((z) => {
                       const zm = D.zoneMeta(z);
                       const active = obZone === z;
                       return (
-                        <HoverButton key={z} onClick={() => setObZone(z)} aria-label={`Apply zone ${z}`} hoverStyle={{ borderColor: zm.c }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "7px 13px", background: active ? zm.soft : "#131318", border: `1px solid ${active ? zm.bd : "#24242B"}`, cursor: "pointer", font: "inherit", fontSize: "12px", fontWeight: 600, color: active ? zm.c : "#8A8A92" }}>
-                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: zm.c, opacity: active ? 1 : 0.45 }} />{zm.label}
+                        <HoverButton key={z} onClick={() => setObZone(z)} aria-label={`Apply zone ${z}`} hoverStyle={{ borderColor: "var(--ink)" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "7px 13px", background: active ? "var(--ink)" : "var(--ground-raised)", border: `1px solid ${active ? "var(--ink)" : "var(--rule-strong)"}`, cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, color: active ? "var(--ink-inverse)" : "var(--ink-muted)" }}>
+                          <span style={{ width: "8px", height: "8px", background: zm.c }} />{zm.label}
                         </HoverButton>
                       );
                     })}
                   </div>
                   {obZone === "green" && (
-                    <div style={{ fontSize: "11.5px", color: "#E0A03C", marginTop: "8px" }}>Green is the trust boundary: the agent may auto-apply green-impact fixes to this runnable. Impact can only pull autonomy down, never up.</div>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink)", marginTop: "8px" }}>Green is the trust boundary: the agent may auto-apply green-impact fixes to this runnable. Impact can only pull autonomy down, never up.</div>
                   )}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", borderTop: "1px solid #1C1C22", paddingTop: "14px" }}>
-                  <HoverButton onClick={() => void createModuleNow()} disabled={obSelected.length === 0 || obBusy} hoverStyle={{ background: "#E14250" }} style={{ padding: "10px 18px", border: "none", cursor: obSelected.length === 0 || obBusy ? "not-allowed" : "pointer", background: obSelected.length === 0 || obBusy ? "#5A1A20" : "#CC2936", color: "#fff", font: "inherit", fontSize: "13px", fontWeight: 600 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", borderTop: "1px solid var(--rule)", paddingTop: "14px" }}>
+                  <HoverButton onClick={() => void createModuleNow()} disabled={obSelected.length === 0 || obBusy} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "10px 18px", border: "none", cursor: obSelected.length === 0 || obBusy ? "not-allowed" : "pointer", background: obSelected.length === 0 || obBusy ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>
                     {obBusy
                       ? (obSelected.length > 1 ? `Onboarding ${obSelected.length}…` : "Creating…")
                       : (obSelected.length > 1 ? `Onboard ${obSelected.length} modules` : "Create module")}
                   </HoverButton>
-                  <HoverButton onClick={() => go("fleet")} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ padding: "10px 16px", background: "none", border: "1px solid #2A2A30", color: "#B4B4BC", cursor: "pointer", font: "inherit", fontSize: "13px" }}>Cancel</HoverButton>
-                  {obSelected.length === 0 && <span style={{ fontSize: "12px", color: "#58585E" }}>Select at least one runnable to continue.</span>}
+                  <HoverButton onClick={() => go("fleet")} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ padding: "10px 16px", background: "none", border: "1px solid var(--rule-strong)", color: "var(--ink-muted)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }}>Cancel</HoverButton>
+                  {obSelected.length === 0 && <span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Select at least one runnable to continue.</span>}
                 </div>
                 {obBatch && (
-                  <div role="status" style={{ fontSize: "12px", color: "#E0A03C", display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <div role="status" style={{ fontSize: "var(--text-base)", color: "var(--ink)", display: "flex", flexDirection: "column", gap: "4px" }}>
                     <span>Onboarded {obBatch.created} of {obBatch.total}. {obBatch.failures.length} failed — the failed ones stay selected so you can fix and retry:</span>
                     {obBatch.failures.map((f) => (
-                      <span key={f.ref} style={{ fontFamily: MONO, fontSize: "11.5px", color: "#F2697A" }}>{f.ref} — {f.text}</span>
+                      <span key={f.ref} style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--bad)" }}>{f.ref} — {f.text}</span>
                     ))}
                   </div>
                 )}
                 {obError && (
-                  <div role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>
+                  <div role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>
                     {obError.text}{" "}
                     {obError.auth && (
-                      <HoverSpan onClick={openSettings} hoverStyle={{ color: "#EFEFEF" }} style={{ textDecoration: "underline", cursor: "pointer", color: "#B4B4BC" }}>Open settings</HoverSpan>
+                      <HoverSpan onClick={openSettings} hoverStyle={{ color: "var(--ink)" }} style={{ textDecoration: "underline", cursor: "pointer", color: "var(--ink-muted)" }}>Open settings</HoverSpan>
                     )}
                   </div>
                 )}
@@ -1564,51 +1574,51 @@ export default function MaestroConsole() {
                 const effStatus = o ? o.status : p.status;
                 const conf = Math.round(p.confidence * 100);
                 const confLabel = conf >= 80 ? "High confidence" : conf >= 55 ? "Moderate confidence" : "Low confidence";
-                const confColor = conf >= 80 ? "#5BA0DE" : conf >= 55 ? "#E0A03C" : "#CC2936";
+                const confColor = conf >= 80 ? "var(--ink)" : conf >= 55 ? "var(--warn)" : "var(--bad)";
                 const diffLines = ptab === "diff" ? built.lines : D.srcLines(p.src);
                 const isPending = effStatus === "pending" || effStatus === "blocked";
                 return (
                   <>
-              <HoverButton onClick={() => openModule(p.moduleId)} hoverStyle={{ color: "#EFEFEF" }} style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "7px", background: "none", border: "none", cursor: "pointer", font: "inherit", color: "#8A8A92", padding: 0 }}>
-                <Icon paths={["m15 18-6-6 6-6"]} size={15} width={1.75} /><span style={{ fontFamily: MONO, fontSize: "12px" }}>{p.module}</span>
+              <HoverButton onClick={() => openModule(p.moduleId)} hoverStyle={{ color: "var(--ink)" }} style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "7px", background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, color: "var(--ink-muted)", padding: 0 }}>
+                <Icon paths={["m15 18-6-6 6-6"]} size={15} width={1.75} /><span style={{ fontFamily: MONO, fontSize: "var(--text-xs)" }}>{p.module}</span>
               </HoverButton>
 
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <span style={{ fontFamily: MONO, fontSize: "12px", color: "#58585E" }}>{p.id}</span>
-                  <span style={{ fontSize: "11px", color: "#8A8A92", padding: "2px 8px", border: "1px solid #2A2A30", borderRadius: "6px" }}>{p.composer} · {p.created}</span>
+                  <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{p.id}</span>
+                  <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", padding: "2px 8px", border: "1px solid var(--rule)" }}>{p.composer} · {p.created}</span>
                 </div>
-                <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "24px", color: "#EFEFEF", marginTop: "8px", letterSpacing: "-0.01em" }}>Proposed fix for {p.module}</div>
-                <div style={{ fontFamily: MONO, fontSize: "12px", color: "#58585E", marginTop: "6px" }}>{`${pmod.engine || "windmill"}${pmod.workspace ? ` · ${pmod.workspace}` : ""} · ${p.runnable} · base ${p.base}`}</div>
+                <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)", marginTop: "8px" }}>Proposed fix for {p.module}</div>
+                <div style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)", marginTop: "6px" }}>{`${pmod.engine || "windmill"}${pmod.workspace ? ` · ${pmod.workspace}` : ""} · ${p.runnable} · base ${p.base}`}</div>
               </div>
 
               {/* GOVERNANCE VERDICT */}
-              <div style={{ border: `1px solid ${effM.bd}`, background: effM.soft, overflow: "hidden" }}>
+              <div style={{ border: `1px solid ${effM.bd}`, background: "var(--ground-raised)", overflow: "hidden" }}>
                 <div style={{ display: "flex", alignItems: "stretch", gap: 0, flexWrap: "wrap" }}>
                   <div style={{ flex: 1, minWidth: "260px", padding: "18px 20px", display: "flex", gap: "16px", alignItems: "flex-start" }}>
-                    <div style={{ width: "46px", height: "46px", borderRadius: "11px", flex: "none", background: effM.c, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18)" }}>
-                      <Icon paths={blind ? D.UNASSESSABLE_ICON : ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"]} size={24} stroke="#0D0D0F" width={2.2} />
+                    <div style={{ width: "46px", height: "46px", flex: "none", background: effM.c, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Icon paths={blind ? D.UNASSESSABLE_ICON : ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"]} size={24} stroke="var(--ink-inverse)" width={2.2} />
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#8A8A92" }}>Governance verdict</div>
+                      <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>Governance verdict</div>
                       <div style={{ display: "flex", alignItems: "baseline", gap: "10px", marginTop: "6px", flexWrap: "wrap" }}>
-                        <span style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "22px", color: effM.c }}>{blind ? effM.label : `${effM.label} zone`}</span>
-                        <span style={{ fontSize: "13px", color: "#B4B4BC" }}>{effM.sub}</span>
+                        <span style={{ ...DISPLAY, fontSize: "var(--text-xl)", color: effM.fg }}>{blind ? effM.label : `${effM.label} zone`}</span>
+                        <span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>{effM.sub}</span>
                       </div>
                       {blind ? (
-                        <div style={{ fontSize: "12px", color: "#8A8A92", marginTop: "5px" }}>There was nothing for the classifier to read, so this change was never assessed — it is <span style={{ color: effM.c }}>unchecked</span>, not judged risky. Apply stays blocked until it can be assessed.</div>
+                        <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "5px" }}>There was nothing for the classifier to read, so this change was never assessed — it is <span style={{ color: "var(--ink)" }}>unchecked</span>, not judged risky. Apply stays blocked until it can be assessed.</div>
                       ) : (
-                        <div style={{ fontSize: "12px", color: "#8A8A92", marginTop: "5px" }}>Stricter of module rail <span style={{ color: modM.c }}>{modM.label}</span> and change impact <span style={{ color: impM.c }}>{impM.label}</span></div>
+                        <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "5px" }}>Stricter of module rail <span className="mc-mark" style={{ ...mark(modM.c), color: "var(--ink)" }}>{modM.label}</span> and change impact <span className="mc-mark" style={{ ...mark(impM.c), color: "var(--ink)" }}>{impM.label}</span></div>
                       )}
                     </div>
                   </div>
-                  <div style={{ flex: 1, minWidth: "280px", padding: "18px 20px", borderLeft: "1px solid rgba(255,255,255,0.06)", background: "rgba(8,8,9,0.30)" }}>
-                    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#8A8A92", marginBottom: "10px" }}>{blind ? "What stopped the assessment" : "Why this zone"}</div>
+                  <div style={{ flex: 1, minWidth: "280px", padding: "18px 20px", borderLeft: "1px solid var(--rule)", }}>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "10px" }}>{blind ? "What stopped the assessment" : "Why this zone"}</div>
                     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                       {p.reasons.map((r, i) => (
                         <div key={i} style={{ display: "flex", gap: "11px", alignItems: "flex-start" }}>
-                          <span style={{ width: "12px", height: "2px", borderRadius: "1px", background: blind ? effM.c : impM.c, flex: "none", marginTop: "9px" }} />
-                          <span style={{ fontSize: "13px", color: "#DCDCE0", lineHeight: 1.45 }}>{r}</span>
+                          <span style={{ width: "12px", height: "1px", background: blind ? effM.c : impM.c, flex: "none", marginTop: "12px" }} />
+                          <span style={{ fontSize: "var(--text-base)", color: "var(--ink)", lineHeight: 1.45 }}>{r}</span>
                         </div>
                       ))}
                     </div>
@@ -1619,23 +1629,23 @@ export default function MaestroConsole() {
               {/* diff + rationale/conf */}
               <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.55fr) minmax(0,1fr)", gap: "18px", alignItems: "start" }}>
                 {/* diff */}
-                <div style={{ border: "1px solid #2A2A30", overflow: "hidden", background: "#0D0D0F" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 14px", background: "#131318", borderBottom: "1px solid #1C1C22" }}>
-                    <div style={{ display: "flex", gap: "2px", background: "#0D0D0F", border: "1px solid #24242B", borderRadius: "7px", padding: "2px" }}>
-                      <button onClick={() => setPtab("diff")} style={{ padding: "4px 11px", border: "none", borderRadius: "5px", cursor: "pointer", font: "inherit", fontSize: "12px", background: ptab === "diff" ? "#24242B" : "transparent", color: ptab === "diff" ? "#EFEFEF" : "#8A8A92" }}>Diff</button>
-                      <button onClick={() => setPtab("src")} style={{ padding: "4px 11px", border: "none", borderRadius: "5px", cursor: "pointer", font: "inherit", fontSize: "12px", background: ptab === "src" ? "#24242B" : "transparent", color: ptab === "src" ? "#EFEFEF" : "#8A8A92" }}>New file</button>
+                <div style={{ border: "1px solid var(--rule)", overflow: "hidden", background: "var(--ground-raised)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 14px", background: "var(--ground-sunken)", borderBottom: "1px solid var(--rule)" }}>
+                    <div style={{ display: "flex", gap: "2px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)", padding: "2px" }}>
+                      <button onClick={() => setPtab("diff")} style={{ padding: "4px 11px", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", background: ptab === "diff" ? "var(--ink)" : "transparent", color: ptab === "diff" ? "var(--ink-inverse)" : "var(--ink-muted)" }}>Diff</button>
+                      <button onClick={() => setPtab("src")} style={{ padding: "4px 11px", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", background: ptab === "src" ? "var(--ink)" : "transparent", color: ptab === "src" ? "var(--ink-inverse)" : "var(--ink-muted)" }}>New file</button>
                     </div>
                     <div style={{ flex: 1 }} />
-                    <span style={{ fontFamily: MONO, fontSize: "12px", color: "#2FB67C" }}>+{built.add}</span>
-                    <span style={{ fontFamily: MONO, fontSize: "12px", color: "#E14250" }}>−{built.del}</span>
+                    <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink)" }}>+{built.add}</span>
+                    <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>−{built.del}</span>
                   </div>
                   <div style={{ overflowX: "auto", padding: "8px 0" }}>
                     {diffLines.map((ln, i) => (
                       <div key={i} style={{ display: "flex", alignItems: "stretch", minHeight: "21px", background: ln.bg }}>
-                        <span style={{ width: "38px", textAlign: "right", paddingRight: "8px", color: "#3a3a42", userSelect: "none", flex: "none", fontFamily: MONO, fontSize: "12px", lineHeight: "21px" }}>{ln.a}</span>
-                        <span style={{ width: "38px", textAlign: "right", paddingRight: "8px", color: "#3a3a42", userSelect: "none", flex: "none", fontFamily: MONO, fontSize: "12px", lineHeight: "21px" }}>{ln.b}</span>
-                        <span style={{ width: "18px", textAlign: "center", color: ln.signColor, flex: "none", fontFamily: MONO, fontSize: "12px", lineHeight: "21px" }}>{ln.sign}</span>
-                        <span style={{ whiteSpace: "pre", flex: 1, minWidth: 0, paddingRight: "14px", fontFamily: MONO, fontSize: "12.5px", lineHeight: "21px" }}>
+                        <span style={{ width: "38px", textAlign: "right", paddingRight: "8px", color: "var(--ink-faint)", userSelect: "none", flex: "none", fontFamily: MONO, fontSize: "var(--text-xs)", lineHeight: "21px" }}>{ln.a}</span>
+                        <span style={{ width: "38px", textAlign: "right", paddingRight: "8px", color: "var(--ink-faint)", userSelect: "none", flex: "none", fontFamily: MONO, fontSize: "var(--text-xs)", lineHeight: "21px" }}>{ln.b}</span>
+                        <span style={{ width: "18px", textAlign: "center", color: ln.signColor, flex: "none", fontFamily: MONO, fontSize: "var(--text-xs)", lineHeight: "21px" }}>{ln.sign}</span>
+                        <span style={{ whiteSpace: "pre", flex: 1, minWidth: 0, paddingRight: "14px", fontFamily: MONO, fontSize: "var(--text-xs)", lineHeight: "21px" }}>
                           {ln.segs.map((seg, j) => <span key={j} style={{ color: seg.color }}>{seg.v}</span>)}
                         </span>
                       </div>
@@ -1645,59 +1655,59 @@ export default function MaestroConsole() {
 
                 {/* rationale + confidence + actions */}
                 <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <div style={{ border: "1px solid #2A2A30", background: "#1C1C22", padding: "16px 18px" }}>
-                    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginBottom: "10px" }}>Confidence</div>
+                  <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "16px 18px" }}>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "10px" }}>Confidence</div>
                     <div style={{ display: "flex", alignItems: "baseline", gap: "8px" }}>
-                      <span style={{ fontFamily: MONO, fontSize: "28px", fontWeight: 500, color: "#EFEFEF", lineHeight: 1 }}>{conf}<span style={{ fontSize: "16px", color: "#58585E" }}>%</span></span>
-                      <span style={{ fontSize: "13px", color: confColor, fontWeight: 600 }}>{confLabel}</span>
+                      <span style={{ fontFamily: MONO, fontSize: "var(--text-2xl)", fontWeight: 500, color: "var(--ink)", lineHeight: 1 }}>{conf}<span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>%</span></span>
+                      <span style={{ fontFamily: MONO, fontSize: "var(--text-sm)", color: "var(--ink)", fontWeight: 600 }}>{confLabel}</span>
                     </div>
-                    <div style={{ height: "5px", borderRadius: "3px", background: "#0D0D0F", overflow: "hidden", marginTop: "12px" }}>
-                      <div style={{ height: "100%", borderRadius: "3px", width: `${conf}%`, background: confColor }} />
+                    <div style={{ height: "6px", background: "var(--rule)", overflow: "hidden", marginTop: "12px" }}>
+                      <div style={{ height: "100%", width: `${conf}%`, background: confColor }} />
                     </div>
                   </div>
 
-                  <div style={{ border: "1px solid #2A2A30", background: "#1C1C22", padding: "16px 18px" }}>
-                    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginBottom: "10px" }}>Rationale</div>
-                    <div style={{ fontSize: "13.5px", color: "#DCDCE0", lineHeight: 1.6, textWrap: "pretty" } as React.CSSProperties}>{p.rationale}</div>
+                  <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "16px 18px" }}>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "10px" }}>Rationale</div>
+                    <div style={{ fontSize: "var(--text-base)", color: "var(--ink)", lineHeight: 1.6, textWrap: "pretty" } as React.CSSProperties}>{p.rationale}</div>
                   </div>
 
                   {/* ACTIONS */}
-                  <div style={{ border: "1px solid #2A2A30", background: "#0D0D0F", padding: "16px 18px" }}>
-                    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginBottom: "12px" }}>Operator decision</div>
+                  <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "16px 18px" }}>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "12px" }}>Operator decision</div>
 
                     {isPending && (
                       <>
                         {eff === "green" && (
                           <>
-                            <div style={{ fontSize: "12px", color: "#8A8A92", marginBottom: "12px" }}><span style={{ color: "#2FB67C", fontWeight: 600 }}>Green zone</span> — applies within rails. One click.</div>
+                            <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginBottom: "12px" }}><span className="mc-mark" style={{ ...mark("var(--good)"), color: "var(--ink)", fontWeight: 700 }}>Green zone</span> — applies within rails. One click.</div>
                             <div style={{ display: "flex", gap: "10px" }}>
-                              <HoverButton onClick={approve} disabled={actionBusy} hoverStyle={{ background: "#E14250" }} style={primaryBtn}>{actionBusy ? "Applying…" : "Approve & apply"}</HoverButton>
-                              <HoverButton onClick={reject} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={ghostBtn}>Reject</HoverButton>
+                              <HoverButton onClick={approve} disabled={actionBusy} hoverStyle={{ background: "var(--ink-muted)" }} style={primaryBtn}>{actionBusy ? "Applying…" : "Approve & apply"}</HoverButton>
+                              <HoverButton onClick={reject} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={ghostBtn}>Reject</HoverButton>
                             </div>
                           </>
                         )}
                         {eff === "yellow" && confirm !== "approve" && (
                           <>
-                            <div style={{ fontSize: "12px", color: "#8A8A92", marginBottom: "12px" }}><span style={{ color: "#E0A03C", fontWeight: 600 }}>Yellow zone</span> — explicit confirmation required before apply.</div>
+                            <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginBottom: "12px" }}><span className="mc-mark" style={{ ...mark("var(--warn)"), color: "var(--ink)", fontWeight: 700 }}>Yellow zone</span> — explicit confirmation required before apply.</div>
                             <div style={{ display: "flex", gap: "10px" }}>
-                              <HoverButton onClick={approve} disabled={actionBusy} hoverStyle={{ background: "#E14250" }} style={primaryBtn}>Approve…</HoverButton>
-                              <HoverButton onClick={reject} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={ghostBtn}>Reject</HoverButton>
+                              <HoverButton onClick={approve} disabled={actionBusy} hoverStyle={{ background: "var(--ink-muted)" }} style={primaryBtn}>Approve…</HoverButton>
+                              <HoverButton onClick={reject} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={ghostBtn}>Reject</HoverButton>
                             </div>
                           </>
                         )}
                         {eff === "yellow" && confirm === "approve" && (
                           <>
-                            <div style={{ border: "1px solid rgba(224,160,60,0.34)", background: "rgba(224,160,60,0.10)", borderRadius: "10px", padding: "13px 14px", marginBottom: "12px" }}>
-                              <div style={{ fontSize: "13px", color: "#EFEFEF", fontWeight: 600, marginBottom: "4px" }}>This writes to the live engine.</div>
-                              <div style={{ fontSize: "12.5px", color: "#B4B4BC", lineHeight: 1.5 }}>Approving applies the diff to <span style={{ fontFamily: MONO, color: "#E0A03C" }}>{p.module}</span> via Windmill. A pre-apply snapshot is taken so you can roll back.</div>
+                            <div style={{ border: "1px solid var(--warn)", background: "var(--ground-raised)", padding: "13px 14px", marginBottom: "12px" }}>
+                              <div style={{ fontSize: "var(--text-base)", color: "var(--ink)", fontWeight: 700, marginBottom: "4px" }}>This writes to the live engine.</div>
+                              <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", lineHeight: 1.5 }}>Approving applies the diff to <span style={{ fontFamily: MONO, color: "var(--ink)" }}>{p.module}</span> via Windmill. A pre-apply snapshot is taken so you can roll back.</div>
                               <label style={{ display: "flex", alignItems: "center", gap: "9px", marginTop: "11px", cursor: "pointer", userSelect: "none" }}>
-                                <input type="checkbox" checked={reviewed} onChange={() => setReviewed((v) => !v)} style={{ width: "15px", height: "15px", accentColor: "#CC2936", cursor: "pointer" }} />
-                                <span style={{ fontSize: "12.5px", color: "#DCDCE0" }}>I have reviewed the diff and impact.</span>
+                                <input type="checkbox" checked={reviewed} onChange={() => setReviewed((v) => !v)} style={{ width: "15px", height: "15px", accentColor: "var(--ink)", cursor: "pointer" }} />
+                                <span style={{ fontSize: "var(--text-base)", color: "var(--ink)" }}>I have reviewed the diff and impact.</span>
                               </label>
                             </div>
                             <div style={{ display: "flex", gap: "10px" }}>
-                              <HoverButton onClick={applyNow} disabled={!reviewed || actionBusy} hoverStyle={reviewed ? { background: "#E14250" } : undefined} style={{ flex: 1, padding: "11px", border: "none", borderRadius: "8px", cursor: reviewed && !actionBusy ? "pointer" : "not-allowed", font: "inherit", fontSize: "14px", fontWeight: 600, background: reviewed ? "#CC2936" : "#2A1C1F", color: reviewed ? "#fff" : "#6B5256" }}>{actionBusy ? "Applying…" : "Confirm & apply"}</HoverButton>
-                              <HoverButton onClick={resetConfirm} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={ghostBtn}>Cancel</HoverButton>
+                              <HoverButton onClick={applyNow} disabled={!reviewed || actionBusy} hoverStyle={reviewed ? { background: "var(--ink-muted)" } : undefined} style={{ flex: 1, padding: "11px", border: "none", cursor: reviewed && !actionBusy ? "pointer" : "not-allowed", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: reviewed ? "var(--ink)" : "var(--ink-faint)", color: reviewed ? "var(--ink-inverse)" : "var(--ink-inverse)" }}>{actionBusy ? "Applying…" : "Confirm & apply"}</HoverButton>
+                              <HoverButton onClick={resetConfirm} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={ghostBtn}>Cancel</HoverButton>
                             </div>
                           </>
                         )}
@@ -1706,16 +1716,16 @@ export default function MaestroConsole() {
                             found, or a change it never got to look at. */}
                         {eff === "red" && (
                           <>
-                            <div style={{ border: `1px solid ${blocked.bd}`, background: blocked.bg, borderRadius: "10px", padding: "13px 14px", marginBottom: "12px", display: "flex", gap: "11px", alignItems: "flex-start" }}>
+                            <div style={{ border: `1px solid ${blocked.bd}`, background: blocked.bg, padding: "13px 14px", marginBottom: "12px", display: "flex", gap: "11px", alignItems: "flex-start" }}>
                               <span style={{ flex: "none", marginTop: "1px", display: "inline-flex" }}><Icon paths={blocked.icon} size={20} stroke={blocked.c} /></span>
                               <div>
-                                <div style={{ fontSize: "13px", color: blocked.c, fontWeight: 700, marginBottom: "3px" }}>{blocked.title}</div>
-                                <div style={{ fontSize: "12.5px", color: "#DCDCE0", lineHeight: 1.5 }}>{blocked.body}</div>
+                                <div style={{ fontSize: "var(--text-base)", color: blocked.c, fontWeight: 700, marginBottom: "3px" }}>{blocked.title}</div>
+                                <div style={{ fontSize: "var(--text-base)", color: "var(--ink)", lineHeight: 1.5 }}>{blocked.body}</div>
                               </div>
                             </div>
                             <div style={{ display: "flex", gap: "10px" }}>
-                              <button disabled style={{ flex: 1, padding: "11px", border: "none", borderRadius: "8px", cursor: "not-allowed", font: "inherit", fontSize: "14px", fontWeight: 600, background: blocked.btnBg, color: blocked.btnFg }}>Apply blocked</button>
-                              <HoverButton onClick={reject} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={ghostBtn}>Dismiss</HoverButton>
+                              <button disabled style={{ flex: 1, padding: "11px", border: "none", cursor: "not-allowed", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: blocked.btnBg, color: blocked.btnFg }}>Apply blocked</button>
+                              <HoverButton onClick={reject} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={ghostBtn}>Dismiss</HoverButton>
                             </div>
                           </>
                         )}
@@ -1735,54 +1745,54 @@ export default function MaestroConsole() {
                     {!isPending && (
                       <>
                         {o && (
-                        <div style={{ border: `1px solid ${outcomeColor(o.status)}`, background: outcomeSoft(o.status), borderRadius: "10px", padding: "13px 14px", marginBottom: "12px" }}>
+                        <div style={{ border: `1px solid ${outcomeColor(o.status)}`, background: "var(--ground-raised)", padding: "13px 14px", marginBottom: "12px" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-                            <span style={{ width: "3px", height: "14px", borderRadius: "1px", background: outcomeColor(o.status) }} />
-                            <span style={{ fontSize: "13px", fontWeight: 700, color: outcomeColor(o.status) }}>{outcomeLabel(o.status)}</span>
+                            <span style={{ width: "8px", height: "8px", background: outcomeColor(o.status) }} />
+                            <span style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--ink)" }}>{outcomeLabel(o.status)}</span>
                           </div>
-                          <div style={{ fontSize: "12.5px", color: "#B4B4BC", lineHeight: 1.5, marginTop: "7px" }}>{o.reason}</div>
+                          <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", lineHeight: 1.5, marginTop: "7px" }}>{o.reason}</div>
                           {(o.status === "applied" || o.status === "rolled_back") && (o.version || o.snapshot) && (
-                            <div style={{ display: "flex", gap: "16px", marginTop: "9px", fontFamily: MONO, fontSize: "11px", color: "#58585E" }}>
-                              {o.version && <span>version <span style={{ color: "#DCDCE0" }}>{o.version}</span></span>}
-                              {o.snapshot && <span>snapshot <span style={{ color: "#DCDCE0" }}>{o.snapshot}</span></span>}
+                            <div style={{ display: "flex", gap: "16px", marginTop: "9px", fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>
+                              {o.version && <span>version <span style={{ color: "var(--ink)" }}>{o.version}</span></span>}
+                              {o.snapshot && <span>snapshot <span style={{ color: "var(--ink)" }}>{o.snapshot}</span></span>}
                             </div>
                           )}
                           {(o.status === "auth_required" || o.status === "error") && (
-                            <HoverButton onClick={() => setOutcome(null)} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={{ marginTop: "10px", padding: "7px 12px", border: "1px solid #2A2A30", borderRadius: "7px", cursor: "pointer", font: "inherit", fontSize: "12px", background: "transparent", color: "#B4B4BC" }}>Dismiss</HoverButton>
+                            <HoverButton onClick={() => setOutcome(null)} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ marginTop: "10px", padding: "7px 12px", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", background: "transparent", color: "var(--ink-muted)" }}>Dismiss</HoverButton>
                           )}
                         </div>
                         )}
 
                         {effStatus === "applied" && confirm !== "rollback" && confirm !== "force" && (
                           <div style={{ display: "flex", gap: "10px" }}>
-                            <HoverButton onClick={() => setConfirm("rollback")} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={{ flex: 1, padding: "10px", border: "1px solid #2A2A30", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "13.5px", fontWeight: 600, background: "transparent", color: "#DCDCE0" }}>Roll back</HoverButton>
-                            <HoverButton onClick={() => { setConfirm("force"); setForceText(""); setForceReason(null); }} disabled={actionBusy} hoverStyle={{ background: "rgba(204,41,54,0.10)" }} style={{ padding: "10px 14px", border: "1px solid rgba(204,41,54,0.34)", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "13.5px", background: "transparent", color: "#E14250" }}>Force…</HoverButton>
+                            <HoverButton onClick={() => setConfirm("rollback")} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ flex: 1, padding: "10px", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: "transparent", color: "var(--ink)" }}>Roll back</HoverButton>
+                            <HoverButton onClick={() => { setConfirm("force"); setForceText(""); setForceReason(null); }} disabled={actionBusy} hoverStyle={{ background: "var(--bad-dim)" }} style={{ padding: "10px 14px", border: "1px solid var(--bad)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", background: "transparent", color: "var(--bad)" }}>Force…</HoverButton>
                           </div>
                         )}
                         {effStatus === "applied" && confirm === "rollback" && (
                           <>
-                            <div style={{ fontSize: "12.5px", color: "#B4B4BC", marginBottom: "10px" }}>Revert <span style={{ fontFamily: MONO, color: "#DCDCE0" }}>{p.module}</span> to its pre-apply snapshot?</div>
+                            <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginBottom: "10px" }}>Revert <span style={{ fontFamily: MONO, color: "var(--ink)" }}>{p.module}</span> to its pre-apply snapshot?</div>
                             <div style={{ display: "flex", gap: "10px" }}>
-                              <HoverButton onClick={() => doRollback(false)} disabled={actionBusy} hoverStyle={{ background: "#2E2E36" }} style={{ flex: 1, padding: "10px", border: "none", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "13.5px", fontWeight: 600, background: "#24242B", color: "#EFEFEF" }}>{actionBusy ? "Rolling back…" : "Confirm rollback"}</HoverButton>
-                              <HoverButton onClick={resetConfirm} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={{ padding: "10px 14px", border: "1px solid #2A2A30", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "13.5px", background: "transparent", color: "#B4B4BC" }}>Cancel</HoverButton>
+                              <HoverButton onClick={() => doRollback(false)} disabled={actionBusy} hoverStyle={{ background: "var(--ink-muted)" }} style={{ flex: 1, padding: "10px", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: "var(--ink)", color: "var(--ink-inverse)" }}>{actionBusy ? "Rolling back…" : "Confirm rollback"}</HoverButton>
+                              <HoverButton onClick={resetConfirm} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ padding: "10px 14px", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", background: "transparent", color: "var(--ink-muted)" }}>Cancel</HoverButton>
                             </div>
                           </>
                         )}
                         {effStatus === "applied" && confirm === "force" && (
-                          <div style={{ border: "1px solid rgba(204,41,54,0.45)", background: "rgba(204,41,54,0.10)", borderRadius: "10px", padding: "13px 14px" }}>
+                          <div style={{ border: "1px solid var(--bad)", background: "var(--bad-dim)", padding: "13px 14px" }}>
                             <div style={{ display: "flex", gap: "10px", alignItems: "flex-start", marginBottom: "10px" }}>
-                              <span style={{ flex: "none", display: "inline-flex" }}><Icon paths={["m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z", "M12 9v4M12 17h.01"]} size={20} stroke="#E14250" /></span>
+                              <span style={{ flex: "none", display: "inline-flex" }}><Icon paths={["m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z", "M12 9v4M12 17h.01"]} size={20} stroke="var(--bad)" /></span>
                               <div>
-                                <div style={{ fontSize: "13px", fontWeight: 700, color: "#F2697A", marginBottom: "3px" }}>Force rollback — overrides third-party drift</div>
-                                <div style={{ fontSize: "12px", color: "#B4B4BC", lineHeight: 1.5 }}>The engine changed outside Maestro since apply. Forcing will overwrite those changes with the snapshot. This is the most destructive action.</div>
-                                {forceReason && <div style={{ fontSize: "11.5px", color: "#8A8A92", lineHeight: 1.5, marginTop: "6px", fontFamily: MONO }}>{forceReason}</div>}
+                                <div style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--bad)", marginBottom: "3px" }}>Force rollback — overrides third-party drift</div>
+                                <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", lineHeight: 1.5 }}>The engine changed outside Maestro since apply. Forcing will overwrite those changes with the snapshot. This is the most destructive action.</div>
+                                {forceReason && <div style={{ fontSize: "var(--text-2xs)", color: "var(--ink-muted)", lineHeight: 1.5, marginTop: "6px", fontFamily: MONO }}>{forceReason}</div>}
                               </div>
                             </div>
-                            <div style={{ fontSize: "11px", color: "#8A8A92", marginBottom: "6px" }}>Type <span style={{ fontFamily: MONO, color: "#F2697A" }}>{p.module}</span> to confirm</div>
-                            <FocusInput value={forceText} onChange={(e) => setForceText(e.target.value)} placeholder={p.module} focusStyle={{ borderColor: "#CC2936" }} style={{ width: "100%", padding: "9px 11px", background: "#0D0D0F", border: "1px solid #2A2A30", borderRadius: "7px", color: "#EFEFEF", fontFamily: MONO, fontSize: "13px", outline: "none", marginBottom: "11px" }} />
+                            <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginBottom: "6px" }}>Type <span style={{ fontFamily: MONO, color: "var(--bad)" }}>{p.module}</span> to confirm</div>
+                            <FocusInput value={forceText} onChange={(e) => setForceText(e.target.value)} placeholder={p.module} focusStyle={{ borderColor: "var(--ink)" }} style={{ width: "100%", padding: "9px 11px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)", color: "var(--ink)", fontFamily: MONO, fontSize: "var(--text-sm)", marginBottom: "11px" }} />
                             <div style={{ display: "flex", gap: "10px" }}>
-                              <HoverButton onClick={() => { if (forceText.trim() === p.module) doRollback(true); }} disabled={forceText.trim() !== p.module || actionBusy} hoverStyle={forceText.trim() === p.module ? { background: "#E14250" } : undefined} style={{ flex: 1, padding: "10px", border: "none", borderRadius: "8px", cursor: forceText.trim() === p.module && !actionBusy ? "pointer" : "not-allowed", font: "inherit", fontSize: "13.5px", fontWeight: 700, background: forceText.trim() === p.module ? "#CC2936" : "#2A1316", color: forceText.trim() === p.module ? "#fff" : "#6B4348" }}>{actionBusy ? "Forcing…" : "Force rollback"}</HoverButton>
-                              <HoverButton onClick={resetConfirm} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={{ padding: "10px 14px", border: "1px solid #2A2A30", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "13.5px", background: "transparent", color: "#B4B4BC" }}>Cancel</HoverButton>
+                              <HoverButton onClick={() => { if (forceText.trim() === p.module) doRollback(true); }} disabled={forceText.trim() !== p.module || actionBusy} hoverStyle={forceText.trim() === p.module ? { background: "var(--accent-hover)" } : undefined} style={{ flex: 1, padding: "10px", border: "none", cursor: forceText.trim() === p.module && !actionBusy ? "pointer" : "not-allowed", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: forceText.trim() === p.module ? "var(--bad)" : "var(--ink-faint)", color: forceText.trim() === p.module ? "var(--ink-inverse)" : "var(--ink-inverse)" }}>{actionBusy ? "Forcing…" : "Force rollback"}</HoverButton>
+                              <HoverButton onClick={resetConfirm} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ padding: "10px 14px", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", background: "transparent", color: "var(--ink-muted)" }}>Cancel</HoverButton>
                             </div>
                           </div>
                         )}
@@ -1794,8 +1804,8 @@ export default function MaestroConsole() {
                         pending review. */}
                     {effStatus === "rejected" && (
                       <div style={{ marginTop: o ? "0" : undefined }}>
-                        <div style={{ fontSize: "12px", color: "#8A8A92", marginBottom: "10px" }}>Rejected — nothing was written. Reopening returns it to pending review; a stale diff still conflicts at the apply gate.</div>
-                        <HoverButton onClick={() => void reopen()} disabled={actionBusy} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={{ width: "100%", padding: "10px", border: "1px solid #2A2A30", borderRadius: "8px", cursor: actionBusy ? "not-allowed" : "pointer", font: "inherit", fontSize: "13.5px", fontWeight: 600, background: "transparent", color: "#DCDCE0" }}>{actionBusy ? "Reopening…" : "Reopen proposal"}</HoverButton>
+                        <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginBottom: "10px" }}>Rejected — nothing was written. Reopening returns it to pending review; a stale diff still conflicts at the apply gate.</div>
+                        <HoverButton onClick={() => void reopen()} disabled={actionBusy} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ width: "100%", padding: "10px", border: "1px solid var(--rule-strong)", cursor: actionBusy ? "not-allowed" : "pointer", font: "inherit", fontSize: "var(--text-base)", fontWeight: 700, background: "transparent", color: "var(--ink)" }}>{actionBusy ? "Reopening…" : "Reopen proposal"}</HoverButton>
                       </div>
                     )}
                   </div>
@@ -1817,16 +1827,16 @@ export default function MaestroConsole() {
                 return (
                   <>
               <div>
-                <HoverButton onClick={() => go("fleet")} aria-label="Back to fleet" hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "7px 12px 7px 10px", background: "none", border: "1px solid #2A2A30", cursor: "pointer", color: "#8A8A92", font: "inherit", fontSize: "12px", fontWeight: 600 }}>
+                <HoverButton onClick={() => go("fleet")} aria-label="Back to fleet" hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "7px 12px 7px 10px", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", color: "var(--ink-muted)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600 }}>
                   <Icon paths={["M19 12H5", "M12 19l-7-7 7-7"]} size={15} width={2} />Back to fleet
                 </HoverButton>
               </div>
-              <div style={{ border: `1px solid ${curM.status === "red" ? "rgba(204,41,54,0.42)" : curM.status === "yellow" ? "rgba(224,160,60,0.32)" : "#2A2A30"}`, background: "#1C1C22", padding: "20px 22px", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)" }}>
+              <div style={{ border: `1px solid ${curM.status === "red" ? "var(--bad)" : curM.status === "yellow" ? "var(--warn)" : "var(--rule)"}`, background: "var(--ground-raised)", padding: "20px 22px" }}>
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "20px", flexWrap: "wrap" }}>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                      <span style={{ fontFamily: MONO, fontSize: "20px", fontWeight: 500, color: "#EFEFEF" }}>{curM.name}</span>
-                      <span style={{ fontSize: "10px", fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", padding: "3px 9px", borderRadius: "5px", background: D.zoneMeta(curM.status).soft, color: D.zoneMeta(curM.status).c }}>{D.statusLabel(curM.status)}</span>
+                      <span style={{ fontFamily: MONO, fontSize: "var(--text-lg)", fontWeight: 500, color: "var(--ink)" }}>{curM.name}</span>
+                      <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600, letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", padding: "3px 9px", border: `1px solid ${D.zoneMeta(curM.status).c}`, color: "var(--ink)", ...mark(D.zoneMeta(curM.status).c) }} className="mc-mark">{D.statusLabel(curM.status)}</span>
                     </div>
                     <div style={{ display: "flex", gap: "18px", marginTop: "13px", flexWrap: "wrap" }}>
                       <MetaCol label="Agent" value={curM.composer} />
@@ -1836,11 +1846,11 @@ export default function MaestroConsole() {
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <HoverButton onClick={cfgOpen ? closeCfg : openCfg} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ padding: "6px 12px", background: cfgOpen ? "#24242B" : "none", border: "1px solid #2A2A30", borderRadius: "7px", cursor: "pointer", font: "inherit", fontSize: "12px", color: "#B4B4BC" }}>Configure</HoverButton>
-                      <div style={{ fontSize: "12px", color: "#8A8A92", padding: "6px 12px", border: `1px solid ${D.zoneMeta(curM.applyZone).soft}`, borderRadius: "7px", background: D.zoneMeta(curM.applyZone).soft }}>Apply rail <span style={{ color: D.zoneMeta(curM.applyZone).c, fontWeight: 600 }}>{D.zoneMeta(curM.applyZone).label}</span></div>
+                      <HoverButton onClick={cfgOpen ? closeCfg : openCfg} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ padding: "6px 12px", background: cfgOpen ? "var(--ground-sunken)" : "none", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>Configure</HoverButton>
+                      <div style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)", padding: "6px 12px", border: "1px solid var(--rule)", background: "var(--ground-raised)" }}>Apply rail <span className="mc-mark" style={{ ...mark(D.zoneMeta(curM.applyZone).c), color: "var(--ink)", fontWeight: 600 }}>{D.zoneMeta(curM.applyZone).label}</span></div>
                     </div>
                     {curM.pending > 0 && curM.prop && (
-                      <HoverButton onClick={() => openProposal(curM.prop!)} hoverStyle={{ background: "#E14250" }} style={{ padding: "8px 14px", border: "none", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "13px", fontWeight: 600, background: "#CC2936", color: "#fff" }}>Review proposal ›</HoverButton>
+                      <HoverButton onClick={() => openProposal(curM.prop!)} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "8px 14px", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: "var(--ink)", color: "var(--ink-inverse)" }}>Review proposal ›</HoverButton>
                     )}
                   </div>
                 </div>
@@ -1851,56 +1861,56 @@ export default function MaestroConsole() {
 
               {/* inline config editing (U-14) — PATCH /modules/{id} */}
               {cfgOpen && (
-                <div style={{ border: "1px solid #1C1C22", background: "#0D0D0F", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-                  <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E" }}>Module configuration</div>
+                <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>Module configuration</div>
                   <div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                      <FocusInput value={cfgComposer} onChange={(e) => setCfgComposer(e.target.value)} placeholder="Agent name (composer)" aria-label="Composer name" title="The operator agent's name — a composer, e.g. Bach. You converse with the module by this name." focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
-                      <FocusInput value={cfgSecret} onChange={(e) => setCfgSecret(e.target.value)} placeholder="Secret handle — blank to keep current" aria-label="Secret handle" focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
+                      <FocusInput value={cfgComposer} onChange={(e) => setCfgComposer(e.target.value)} placeholder="Agent name (composer)" aria-label="Composer name" title="The operator agent's name — a composer, e.g. Bach. You converse with the module by this name." focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
+                      <FocusInput value={cfgSecret} onChange={(e) => setCfgSecret(e.target.value)} placeholder="Secret handle — blank to keep current" aria-label="Secret handle" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
                     </div>
-                    <div style={{ fontSize: "11px", color: "#58585E", marginTop: "6px" }}>The <strong style={{ color: "#8A8A92", fontWeight: 600 }}>composer</strong> is this module&apos;s operator agent — the name you converse with (Bach, Chopin…). Rename it here anytime.</div>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "6px" }}>The <strong style={{ color: "var(--ink-muted)", fontWeight: 700 }}>composer</strong> is this module&apos;s operator agent — the name you converse with (Bach, Chopin…). Rename it here anytime.</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: "12px", color: "#8A8A92", marginBottom: "8px" }}>Apply zone — the Module&apos;s autonomy ceiling</div>
+                    <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginBottom: "8px" }}>Apply zone — the Module&apos;s autonomy ceiling</div>
                     <div style={{ display: "flex", gap: "8px" }}>
                       {(["green", "yellow", "red"] as const).map((z) => {
                         const zm = D.zoneMeta(z);
                         const active = cfgZone === z;
                         return (
-                          <HoverButton key={z} onClick={() => setCfgZone(z)} aria-label={`Set apply zone ${z}`} hoverStyle={{ borderColor: zm.c }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "7px 13px", background: active ? zm.soft : "#131318", border: `1px solid ${active ? zm.bd : "#24242B"}`, cursor: "pointer", font: "inherit", fontSize: "12px", fontWeight: 600, color: active ? zm.c : "#8A8A92" }}>
-                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: zm.c, opacity: active ? 1 : 0.45 }} />{zm.label}
+                          <HoverButton key={z} onClick={() => setCfgZone(z)} aria-label={`Set apply zone ${z}`} hoverStyle={{ borderColor: "var(--ink)" }} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "7px 13px", background: active ? "var(--ink)" : "var(--ground-raised)", border: `1px solid ${active ? "var(--ink)" : "var(--rule-strong)"}`, cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, color: active ? "var(--ink-inverse)" : "var(--ink-muted)" }}>
+                            <span style={{ width: "8px", height: "8px", background: zm.c }} />{zm.label}
                           </HoverButton>
                         );
                       })}
                     </div>
                     {cfgZone === "green" && (
-                      <div style={{ fontSize: "11.5px", color: "#E0A03C", marginTop: "8px" }}>Green is the trust boundary: the agent may auto-apply green-impact fixes to this runnable. Impact can only pull autonomy down, never up.</div>
+                      <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink)", marginTop: "8px" }}>Green is the trust boundary: the agent may auto-apply green-impact fixes to this runnable. Impact can only pull autonomy down, never up.</div>
                     )}
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ fontSize: "12px", color: "#8A8A92" }}>Compute — where this agent&apos;s LLM calls run</div>
+                    <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Compute — where this agent&apos;s LLM calls run</div>
                     <div style={{ display: "flex", gap: "8px" }}>
                       {([["ollama", "Local Ollama"], ["anthropic", "Hosted Claude"]] as const).map(([p, label]) => {
                         const active = cfgProvider === p;
                         return (
-                          <HoverButton key={p} onClick={() => setCfgProvider(p)} aria-label={`Use ${label.toLowerCase()}`} hoverStyle={{ borderColor: "#3a3a42" }} style={{ padding: "7px 13px", background: active ? "#24242B" : "#131318", border: `1px solid ${active ? "#3a3a42" : "#24242B"}`, cursor: "pointer", font: "inherit", fontSize: "12px", fontWeight: 600, color: active ? "#EFEFEF" : "#8A8A92" }}>
+                          <HoverButton key={p} onClick={() => setCfgProvider(p)} aria-label={`Use ${label.toLowerCase()}`} hoverStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "7px 13px", background: active ? "var(--ink)" : "var(--ground-raised)", border: `1px solid ${active ? "var(--ink)" : "var(--rule-strong)"}`, cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, color: active ? "var(--ink-inverse)" : "var(--ink-muted)" }}>
                             {label}
                           </HoverButton>
                         );
                       })}
                     </div>
                     {cfgProvider === "ollama" && (
-                      <FocusInput value={cfgEndpoint} onChange={(e) => setCfgEndpoint(e.target.value)} placeholder="Ollama endpoint — blank for the local default" aria-label="Ollama endpoint" focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
+                      <FocusInput value={cfgEndpoint} onChange={(e) => setCfgEndpoint(e.target.value)} placeholder="Ollama endpoint — blank for the local default" aria-label="Ollama endpoint" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
                     )}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                      <FocusInput value={cfgCheapModel} onChange={(e) => setCfgCheapModel(e.target.value)} placeholder="Cheap-tier model — blank for provider default" aria-label="Cheap tier model" focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
-                      <FocusInput value={cfgStrongModel} onChange={(e) => setCfgStrongModel(e.target.value)} placeholder="Strong-tier model — blank for provider default" aria-label="Strong tier model" focusStyle={{ borderColor: "#3a3a42" }} style={{ padding: "8px 12px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
+                      <FocusInput value={cfgCheapModel} onChange={(e) => setCfgCheapModel(e.target.value)} placeholder="Cheap-tier model — blank for provider default" aria-label="Cheap tier model" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
+                      <FocusInput value={cfgStrongModel} onChange={(e) => setCfgStrongModel(e.target.value)} placeholder="Strong-tier model — blank for provider default" aria-label="Strong tier model" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ padding: "8px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
                     </div>
                     <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
                       {CFG_VERBS.map((verb) => (
-                        <label key={verb} style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", color: "#8A8A92" }}>
+                        <label key={verb} style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>
                           {verb}
-                          <select value={cfgTiers[verb]} onChange={(e) => setCfgTiers((t) => ({ ...t, [verb]: e.target.value as CfgTierChoice }))} aria-label={`Tier for ${verb}`} style={{ padding: "6px 8px", background: "#131318", border: "1px solid #24242B", color: "#DCDCE0", font: "inherit", fontSize: "12px", outline: "none" }}>
+                          <select value={cfgTiers[verb]} onChange={(e) => setCfgTiers((t) => ({ ...t, [verb]: e.target.value as CfgTierChoice }))} aria-label={`Tier for ${verb}`} style={{ padding: "6px 8px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)" }}>
                             <option value="">default ({CFG_VERB_DEFAULTS[verb]})</option>
                             <option value="cheap">cheap</option>
                             <option value="strong">strong</option>
@@ -1909,31 +1919,31 @@ export default function MaestroConsole() {
                       ))}
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", borderTop: "1px solid #1C1C22", paddingTop: "14px" }}>
-                    <HoverButton onClick={() => void saveCfg()} disabled={cfgBusy} hoverStyle={{ background: "#E14250" }} style={{ padding: "9px 16px", border: "none", cursor: cfgBusy ? "not-allowed" : "pointer", background: cfgBusy ? "#5A1A20" : "#CC2936", color: "#fff", font: "inherit", fontSize: "13px", fontWeight: 600 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px", borderTop: "1px solid var(--rule)", paddingTop: "14px" }}>
+                    <HoverButton onClick={() => void saveCfg()} disabled={cfgBusy} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "9px 16px", border: "none", cursor: cfgBusy ? "not-allowed" : "pointer", background: cfgBusy ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>
                       {cfgBusy ? "Saving…" : "Save changes"}
                     </HoverButton>
-                    <HoverButton onClick={closeCfg} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ padding: "9px 14px", background: "none", border: "1px solid #2A2A30", color: "#B4B4BC", cursor: "pointer", font: "inherit", fontSize: "13px" }}>Cancel</HoverButton>
-                    <span style={{ fontSize: "12px", color: "#58585E" }}>Only changed fields are sent; the agent picks them up on its next action.</span>
+                    <HoverButton onClick={closeCfg} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ padding: "9px 14px", background: "none", border: "1px solid var(--rule-strong)", color: "var(--ink-muted)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }}>Cancel</HoverButton>
+                    <span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Only changed fields are sent; the agent picks them up on its next action.</span>
                     <div style={{ flex: 1 }} />
                     {!archiveConfirm ? (
-                      <HoverButton onClick={() => { setArchiveConfirm(true); setArchiveError(null); }} hoverStyle={{ borderColor: "#E0A03C", color: "#E0A03C" }} style={{ padding: "9px 14px", background: "none", border: "1px solid #2A2A30", color: "#8A8A92", cursor: "pointer", font: "inherit", fontSize: "13px" }}>Archive module</HoverButton>
+                      <HoverButton onClick={() => { setArchiveConfirm(true); setArchiveError(null); }} hoverStyle={{ borderColor: "var(--ink)", color: "var(--ink)" }} style={{ padding: "9px 14px", background: "none", border: "1px solid var(--rule-strong)", color: "var(--ink-muted)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }}>Archive module</HoverButton>
                     ) : (
                       <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-                        <span style={{ fontSize: "12px", color: "#E0A03C" }}>Agent goes dormant. Restore anytime in Settings.</span>
-                        <HoverButton onClick={() => moduleId != null && void archiveModuleNow(moduleId)} disabled={archiveBusy} hoverStyle={{ background: "#E0A03C" }} style={{ padding: "9px 14px", border: "none", cursor: archiveBusy ? "not-allowed" : "pointer", background: archiveBusy ? "#5A4420" : "#C98A2E", color: "#fff", font: "inherit", fontSize: "13px", fontWeight: 600 }}>{archiveBusy ? "Archiving…" : "Confirm archive"}</HoverButton>
-                        <HoverButton onClick={() => setArchiveConfirm(false)} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ padding: "9px 14px", background: "none", border: "1px solid #2A2A30", color: "#B4B4BC", cursor: "pointer", font: "inherit", fontSize: "13px" }}>Cancel</HoverButton>
+                        <span style={{ fontSize: "var(--text-base)", color: "var(--ink)" }}>Agent goes dormant. Restore anytime in Settings.</span>
+                        <HoverButton onClick={() => moduleId != null && void archiveModuleNow(moduleId)} disabled={archiveBusy} hoverStyle={{ background: "var(--warn)" }} style={{ padding: "9px 14px", border: "none", cursor: archiveBusy ? "not-allowed" : "pointer", background: archiveBusy ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600 }}>{archiveBusy ? "Archiving…" : "Confirm archive"}</HoverButton>
+                        <HoverButton onClick={() => setArchiveConfirm(false)} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ padding: "9px 14px", background: "none", border: "1px solid var(--rule-strong)", color: "var(--ink-muted)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }}>Cancel</HoverButton>
                       </div>
                     )}
                   </div>
                   {archiveError && (
-                    <div role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>{archiveError}</div>
+                    <div role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>{archiveError}</div>
                   )}
                   {cfgError && (
-                    <div role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>
+                    <div role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>
                       {cfgError.text}{" "}
                       {cfgError.auth && (
-                        <HoverSpan onClick={openSettings} hoverStyle={{ color: "#EFEFEF" }} style={{ textDecoration: "underline", cursor: "pointer", color: "#B4B4BC" }}>Open settings</HoverSpan>
+                        <HoverSpan onClick={openSettings} hoverStyle={{ color: "var(--ink)" }} style={{ textDecoration: "underline", cursor: "pointer", color: "var(--ink-muted)" }}>Open settings</HoverSpan>
                       )}
                     </div>
                   )}
@@ -1944,52 +1954,52 @@ export default function MaestroConsole() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                   {/* recent failures + outcomes strip (U-14) */}
                   <div>
-                    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginBottom: "12px" }}>Recent failures</div>
-                    <div style={{ border: "1px solid #2A2A30", background: "#0D0D0F", overflow: "hidden" }}>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "12px" }}>Recent failures</div>
+                    <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", overflow: "hidden" }}>
                       {failures.map((f) => {
-                        const km = D.KIND_META["failure"] || { c: "#CC2936", path: "" };
-                        const oc = OUTCOME_COLORS[f.outcome] ?? "#8A8A92";
+                        const km = D.KIND_META["failure"] || { c: "var(--bad)", path: "" };
+                        const oc = OUTCOME_COLORS[f.outcome] ?? "var(--ink-faint)";
                         return (
-                          <div key={f.eventId} style={{ display: "flex", gap: "13px", alignItems: "center", padding: "13px 16px", borderBottom: "1px solid #131318" }}>
+                          <div key={f.eventId} style={{ display: "flex", gap: "13px", alignItems: "center", padding: "13px 16px", borderBottom: "1px solid var(--rule)" }}>
                             <div style={{ flex: "none", width: "18px", display: "flex", justifyContent: "center" }}><Icon paths={[km.path]} size={15} stroke={km.c} /></div>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: "13.5px", color: "#DCDCE0", lineHeight: 1.45, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.summary}</div>
-                              <span style={{ fontFamily: MONO, fontSize: "11px", color: "#484850" }}>{f.t}</span>
+                              <div style={{ fontSize: "var(--text-base)", color: "var(--ink)", lineHeight: 1.45, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.summary}</div>
+                              <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{f.t}</span>
                             </div>
-                            <span style={{ flex: "none", fontSize: "10px", fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", padding: "3px 9px", borderRadius: "5px", border: `1px solid ${oc}44`, color: oc }}>{failureOutcomeLabel(f.outcome)}</span>
+                            <span style={{ fontFamily: MONO, flex: "none", fontSize: "var(--text-2xs)", fontWeight: 600, letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", padding: "3px 9px", border: `1px solid ${oc}`, color: "var(--ink)", ...mark(oc) }} className="mc-mark">{failureOutcomeLabel(f.outcome)}</span>
                             {f.proposalId && (
-                              <HoverButton onClick={() => openProposal(f.proposalId!)} hoverStyle={{ color: "#EFEFEF" }} style={{ flex: "none", background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "12px", color: "#8A8A92", padding: 0 }}>{f.proposalId} ›</HoverButton>
+                              <HoverButton onClick={() => openProposal(f.proposalId!)} hoverStyle={{ color: "var(--ink)" }} style={{ flex: "none", background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)", padding: 0 }}>{f.proposalId} ›</HoverButton>
                             )}
                           </div>
                         );
                       })}
-                      {failures.length === 0 && <div style={{ padding: "15px 16px", fontSize: "12.5px", color: "#58585E" }}>No recent failures — running clean.</div>}
+                      {failures.length === 0 && <div style={{ padding: "15px 16px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>No recent failures — running clean.</div>}
                     </div>
                   </div>
 
                   {/* per-Module memory panel (U-14) */}
                   <div>
-                    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginBottom: "12px" }}>Agent memory</div>
-                    <div style={{ border: "1px solid #2A2A30", background: "#0D0D0F", overflow: "hidden" }}>
-                      <div style={{ display: "flex", gap: "9px", padding: "12px", borderBottom: "1px solid #1C1C22", background: "#131318" }}>
-                        <FocusInput value={memQuery} onChange={(e) => setMemQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchMemory(); }} placeholder="Search this module's memory…" aria-label="Search module memory" focusStyle={{ borderColor: "#3a3a42" }} style={{ flex: 1, padding: "8px 12px", background: "#0D0D0F", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
-                        <HoverButton onClick={() => void searchMemory()} disabled={memData.status === "loading"} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ padding: "8px 14px", background: "none", border: "1px solid #2A2A30", color: "#B4B4BC", cursor: memData.status === "loading" ? "not-allowed" : "pointer", font: "inherit", fontSize: "12.5px" }}>Search</HoverButton>
+                    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "12px" }}>Agent memory</div>
+                    <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", overflow: "hidden" }}>
+                      <div style={{ display: "flex", gap: "9px", padding: "12px", borderBottom: "1px solid var(--rule)", background: "var(--ground-sunken)" }}>
+                        <FocusInput value={memQuery} onChange={(e) => setMemQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchMemory(); }} placeholder="Search this module's memory…" aria-label="Search module memory" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ flex: 1, padding: "8px 12px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
+                        <HoverButton onClick={() => void searchMemory()} disabled={memData.status === "loading"} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ padding: "8px 14px", background: "none", border: "1px solid var(--rule-strong)", color: "var(--ink-muted)", cursor: memData.status === "loading" ? "not-allowed" : "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)" }}>Search</HoverButton>
                       </div>
-                      {memData.status === "loading" && <div style={{ padding: "15px 16px", fontSize: "12.5px", color: "#B4B4BC" }}>Loading memory…</div>}
+                      {memData.status === "loading" && <div style={{ padding: "15px 16px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Loading memory…</div>}
                       {memData.status === "error" && (
                         <div style={{ padding: "15px 16px", display: "flex", alignItems: "center", gap: "12px" }}>
-                          <span role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>{memData.error}</span>
-                          <HoverSpan onClick={() => void searchMemory()} hoverStyle={{ color: "#EFEFEF" }} style={{ textDecoration: "underline", cursor: "pointer", fontSize: "12px", color: "#B4B4BC" }}>Retry</HoverSpan>
+                          <span role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>{memData.error}</span>
+                          <HoverSpan onClick={() => void searchMemory()} hoverStyle={{ color: "var(--ink)" }} style={{ textDecoration: "underline", cursor: "pointer", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Retry</HoverSpan>
                         </div>
                       )}
                       {memData.status === "ready" && memData.data.length === 0 && (
-                        <div style={{ padding: "15px 16px", fontSize: "12.5px", color: "#58585E" }}>{memQuery.trim() ? "No memory matches this search." : "Nothing learned yet — memory builds as this agent diagnoses failures."}</div>
+                        <div style={{ padding: "15px 16px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>{memQuery.trim() ? "No memory matches this search." : "Nothing learned yet — memory builds as this agent diagnoses failures."}</div>
                       )}
                       {memData.status === "ready" && memData.data.map((m) => (
-                        <div key={m.id} style={{ display: "flex", gap: "13px", padding: "12px 16px", borderBottom: "1px solid #131318" }}>
-                          <span style={{ flex: "none", fontFamily: MONO, fontSize: "10px", letterSpacing: "0.1em", textTransform: "uppercase", color: "#8A8A92", padding: "2px 8px", border: "1px solid #2A2A30", height: "fit-content" }}>{m.kind ?? "—"}</span>
-                          <div style={{ flex: 1, minWidth: 0, fontSize: "13px", color: "#DCDCE0", lineHeight: 1.45 }}>{m.content}</div>
-                          <span style={{ flex: "none", fontFamily: MONO, fontSize: "11px", color: "#484850" }}>{m.score != null ? `sim ${m.score.toFixed(2)}` : formatRelativeTime(m.created_at)}</span>
+                        <div key={m.id} style={{ display: "flex", gap: "13px", padding: "12px 16px", borderBottom: "1px solid var(--rule)" }}>
+                          <span style={{ flex: "none", fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)", padding: "2px 8px", border: "1px solid var(--rule)", height: "fit-content" }}>{m.kind ?? "—"}</span>
+                          <div style={{ flex: 1, minWidth: 0, fontSize: "var(--text-base)", color: "var(--ink)", lineHeight: 1.45 }}>{m.content}</div>
+                          <span style={{ flex: "none", fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{m.score != null ? `sim ${m.score.toFixed(2)}` : formatRelativeTime(m.created_at)}</span>
                         </div>
                       ))}
                     </div>
@@ -1998,38 +2008,38 @@ export default function MaestroConsole() {
                   {/* rejected-proposal ledger (U-15 undo-reject) */}
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "12px" }}>
-                      <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E" }}>Proposal ledger</div>
-                      <HoverButton onClick={toggleLedger} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ padding: "4px 10px", background: ledgerOpen ? "#24242B" : "none", border: "1px solid #2A2A30", borderRadius: "6px", cursor: "pointer", font: "inherit", fontSize: "11.5px", color: "#B4B4BC" }}>{ledgerOpen ? "Hide rejected" : "Show rejected"}</HoverButton>
+                      <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>Proposal ledger</div>
+                      <HoverButton onClick={toggleLedger} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ padding: "4px 10px", background: ledgerOpen ? "var(--ground-sunken)" : "none", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{ledgerOpen ? "Hide rejected" : "Show rejected"}</HoverButton>
                     </div>
                     {ledgerOpen && (
-                      <div style={{ border: "1px solid #2A2A30", background: "#0D0D0F", overflow: "hidden" }}>
-                        {ledger.status === "loading" && <div style={{ padding: "15px 16px", fontSize: "12.5px", color: "#B4B4BC" }}>Loading rejected proposals…</div>}
+                      <div style={{ border: "1px solid var(--rule)", background: "var(--ground-raised)", overflow: "hidden" }}>
+                        {ledger.status === "loading" && <div style={{ padding: "15px 16px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Loading rejected proposals…</div>}
                         {ledger.status === "error" && (
                           <div style={{ padding: "15px 16px", display: "flex", alignItems: "center", gap: "12px" }}>
-                            <span role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>{ledger.error}</span>
-                            <HoverSpan onClick={reloadLedger} hoverStyle={{ color: "#EFEFEF" }} style={{ textDecoration: "underline", cursor: "pointer", fontSize: "12px", color: "#B4B4BC" }}>Retry</HoverSpan>
+                            <span role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>{ledger.error}</span>
+                            <HoverSpan onClick={reloadLedger} hoverStyle={{ color: "var(--ink)" }} style={{ textDecoration: "underline", cursor: "pointer", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Retry</HoverSpan>
                           </div>
                         )}
                         {ledger.status === "ready" && ledger.data.length === 0 && (
-                          <div style={{ padding: "15px 16px", fontSize: "12.5px", color: "#58585E" }}>No rejected proposals — nothing an agent proposes is ever destroyed; anything rejected would be listed here.</div>
+                          <div style={{ padding: "15px 16px", fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>No rejected proposals — nothing an agent proposes is ever destroyed; anything rejected would be listed here.</div>
                         )}
                         {ledger.status === "ready" && ledger.data.map((row) => {
                           const pid = toProposalId(row.id);
                           const busy = !!ledgerBusy[row.id];
                           return (
-                            <div key={row.id} style={{ display: "flex", gap: "13px", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid #131318" }}>
-                              <HoverButton onClick={() => openProposal(pid)} hoverStyle={{ color: "#EFEFEF" }} style={{ flex: "none", background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "12px", color: "#8A8A92", padding: 0 }}>{pid}</HoverButton>
-                              <div style={{ flex: 1, minWidth: 0, fontSize: "12.5px", color: "#B4B4BC", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.rationale || "No rationale recorded."}</div>
-                              <span style={{ flex: "none", fontFamily: MONO, fontSize: "11px", color: "#484850" }}>{formatRelativeTime(row.created_at)}</span>
-                              <HoverButton onClick={() => void reopenFromLedger(row.id)} disabled={busy} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ flex: "none", padding: "5px 11px", background: "none", border: "1px solid #2A2A30", borderRadius: "6px", cursor: busy ? "not-allowed" : "pointer", font: "inherit", fontSize: "11.5px", color: "#B4B4BC" }}>{busy ? "Reopening…" : "Reopen"}</HoverButton>
+                            <div key={row.id} style={{ display: "flex", gap: "13px", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--rule)" }}>
+                              <HoverButton onClick={() => openProposal(pid)} hoverStyle={{ color: "var(--ink)" }} style={{ flex: "none", background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)", padding: 0 }}>{pid}</HoverButton>
+                              <div style={{ flex: 1, minWidth: 0, fontSize: "var(--text-base)", color: "var(--ink-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.rationale || "No rationale recorded."}</div>
+                              <span style={{ flex: "none", fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{formatRelativeTime(row.created_at)}</span>
+                              <HoverButton onClick={() => void reopenFromLedger(row.id)} disabled={busy} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ flex: "none", padding: "5px 11px", background: "none", border: "1px solid var(--rule-strong)", cursor: busy ? "not-allowed" : "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{busy ? "Reopening…" : "Reopen"}</HoverButton>
                             </div>
                           );
                         })}
                         {ledgerError && (
-                          <div role="alert" style={{ padding: "12px 16px", fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>
+                          <div role="alert" style={{ padding: "12px 16px", fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>
                             {ledgerError.text}{" "}
                             {ledgerError.auth && (
-                              <HoverSpan onClick={openSettings} hoverStyle={{ color: "#EFEFEF" }} style={{ textDecoration: "underline", cursor: "pointer", color: "#B4B4BC" }}>Open settings</HoverSpan>
+                              <HoverSpan onClick={openSettings} hoverStyle={{ color: "var(--ink)" }} style={{ textDecoration: "underline", cursor: "pointer", color: "var(--ink-muted)" }}>Open settings</HoverSpan>
                             )}
                           </div>
                         )}
@@ -2039,12 +2049,12 @@ export default function MaestroConsole() {
                 </div>
 
                 {/* converse */}
-                <div style={{ display: "flex", flexDirection: "column", border: "1px solid #2A2A30", background: "#0D0D0F", height: "560px", position: "sticky", top: "84px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "9px", padding: "13px 16px", borderBottom: "1px solid #1C1C22", background: "#131318" }}>
-                    <Icon paths={["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"]} size={15} stroke="#8A8A92" />
-                    <span style={{ fontSize: "13px", fontWeight: 600, color: "#DCDCE0" }}>Converse with {curM.composer}</span>
+                <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--rule)", background: "var(--ground-raised)", height: "560px", position: "sticky", top: "84px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "9px", padding: "13px 16px", borderBottom: "1px solid var(--rule)", background: "var(--ground-sunken)" }}>
+                    <Icon paths={["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"]} size={15} stroke="var(--ink-muted)" />
+                    <span style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--ink)" }}>Converse with {curM.composer}</span>
                     <div style={{ flex: 1 }} />
-                    <HoverButton onClick={() => setChatExpanded(true)} aria-label="Expand chat" hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ width: "26px", height: "26px", display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "1px solid #2A2A30", cursor: "pointer", color: "#8A8A92" }}>
+                    <HoverButton onClick={() => setChatExpanded(true)} aria-label="Expand chat" hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ width: "26px", height: "26px", display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", color: "var(--ink-muted)" }}>
                       <Icon paths={["M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"]} size={14} />
                     </HoverButton>
                   </div>
@@ -2055,10 +2065,10 @@ export default function MaestroConsole() {
                     {chatPending && <TypingBubble size="sm" />}
                   </div>
                   <AllowInvokeToggle on={allowInvoke} onClick={() => setAllowInvoke((v) => !v)} />
-                  <div style={{ padding: "12px", borderTop: "1px solid #1C1C22", display: "flex", gap: "9px" }}>
-                    <FocusInput value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendChat(); }} disabled={chatPending} placeholder="Ask about runs, failures, the fix…" focusStyle={{ borderColor: "#3a3a42" }} style={{ flex: 1, padding: "10px 12px", background: "#131318", border: "1px solid #24242B", borderRadius: "8px", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
-                    <HoverButton onClick={sendChat} disabled={chatPending} hoverStyle={{ background: "#E14250" }} style={{ padding: "10px 12px", border: "none", borderRadius: "8px", cursor: chatPending ? "not-allowed" : "pointer", background: chatPending ? "#5A1A20" : "#CC2936", color: "#fff", display: "flex", alignItems: "center" }}>
-                      <Icon paths={["m22 2-7 20-4-9-9-4Z", "M22 2 11 13"]} size={16} stroke="#fff" width={2} />
+                  <div style={{ padding: "12px", borderTop: "1px solid var(--rule)", display: "flex", gap: "9px" }}>
+                    <FocusInput value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") sendChat(); }} disabled={chatPending} placeholder="Ask about runs, failures, the fix…" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ flex: 1, padding: "10px 12px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)" }} />
+                    <HoverButton onClick={sendChat} disabled={chatPending} hoverStyle={{ background: "var(--ink-muted)" }} style={{ padding: "10px 12px", border: "none", cursor: chatPending ? "not-allowed" : "pointer", background: chatPending ? "var(--ink-faint)" : "var(--ink)", color: "var(--ink-inverse)", display: "flex", alignItems: "center" }}>
+                      <Icon paths={["m22 2-7 20-4-9-9-4Z", "M22 2 11 13"]} size={16} stroke="var(--ink-inverse)" width={2} />
                     </HoverButton>
                   </div>
                 </div>
@@ -2074,8 +2084,8 @@ export default function MaestroConsole() {
             <div style={{ maxWidth: "1240px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "18px" }}>
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "24px" }}>
                 <div>
-                  <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "25px", color: "#EFEFEF" }}>Dead-letter queue</div>
-                  <div style={{ fontSize: "13px", color: "#8A8A92", marginTop: "6px" }}>Failures that exhausted their retry budget. Replay re-enqueues the job on its engine.</div>
+                  <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)" }}>Dead-letter queue</div>
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "6px" }}>Failures that exhausted their retry budget. Replay re-enqueues the job on its engine.</div>
                 </div>
               </div>
               {dlq.status === "loading" && <ScreenMessage tone="loading" title="Loading the dead-letter queue…" />}
@@ -2084,10 +2094,10 @@ export default function MaestroConsole() {
                 <ScreenMessage tone="empty" title="Nothing in the dead-letter queue" detail="Failures that exhaust their retry budget will show up here." />
               )}
               {dlq.status === "ready" && dlq.data.length > 0 && (
-                <div style={{ border: "1px solid #2A2A30", overflow: "hidden", background: "#0D0D0F" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.7fr 0.9fr 0.6fr 1.5fr 0.8fr 92px", gap: "14px", padding: "11px 16px", background: "#131318", borderBottom: "1px solid #1C1C22" }}>
+                <div style={{ border: "1px solid var(--rule)", overflow: "hidden", background: "var(--ground-raised)" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.7fr 0.9fr 0.6fr 1.5fr 0.8fr 92px", gap: "14px", padding: "11px 16px", background: "var(--ground-sunken)", borderBottom: "1px solid var(--rule)" }}>
                     {["Runnable", "Engine", "Job", "Tries", "Last error", "Next", ""].map((h, i) => (
-                      <span key={i} style={{ fontSize: "9px", letterSpacing: "0.18em", textTransform: "uppercase", color: "#58585E" }}>{h}</span>
+                      <span key={i} style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>{h}</span>
                     ))}
                   </div>
                   {dlq.data.map((d) => {
@@ -2095,24 +2105,24 @@ export default function MaestroConsole() {
                     const rowErr = dlqRowError[d.id];
                     return (
                       <div key={d.id}>
-                        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.7fr 0.9fr 0.6fr 1.5fr 0.8fr 92px", gap: "14px", alignItems: "center", padding: "13px 16px", borderBottom: rowErr ? "none" : "1px solid #131318" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.7fr 0.9fr 0.6fr 1.5fr 0.8fr 92px", gap: "14px", alignItems: "center", padding: "13px 16px", borderBottom: rowErr ? "none" : "1px solid var(--rule)" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                            <span style={{ fontFamily: MONO, fontSize: "12.5px", color: "#DCDCE0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.runnable}</span>
+                            <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.runnable}</span>
                           </div>
-                          <span style={{ fontFamily: MONO, fontSize: "12px", color: "#8A8A92" }}>{d.engine}</span>
-                          <span style={{ fontFamily: MONO, fontSize: "12px", color: "#58585E" }}>{d.job}</span>
-                          <span style={{ fontFamily: MONO, fontSize: "12px", color: d.attempts >= 5 ? "#E14250" : "#8A8A92" }}>{d.attempts}/5</span>
-                          <span style={{ fontSize: "12.5px", color: "#B4B4BC", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.error}</span>
-                          <span style={{ fontFamily: MONO, fontSize: "12px", color: "#8A8A92" }}>{d.next}</span>
-                          <HoverButton onClick={() => replayDlqRow(d)} disabled={busy} hoverStyle={{ borderColor: "#3a3a42", background: "rgba(255,255,255,0.04)" }} style={{ padding: "7px 12px", border: "1px solid #2A2A30", borderRadius: "7px", cursor: busy ? "not-allowed" : "pointer", font: "inherit", fontSize: "12px", fontWeight: 600, background: "transparent", color: busy ? "#58585E" : "#DCDCE0", display: "flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{d.engine}</span>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{d.job}</span>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: d.attempts >= 5 ? "var(--bad)" : "var(--ink-muted)" }}>{d.attempts}/5</span>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.error}</span>
+                          <span style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{d.next}</span>
+                          <HoverButton onClick={() => replayDlqRow(d)} disabled={busy} hoverStyle={{ borderColor: "var(--ink-muted)", background: "var(--ground-sunken)" }} style={{ padding: "7px 12px", border: "1px solid var(--rule-strong)", cursor: busy ? "not-allowed" : "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, background: "transparent", color: busy ? "var(--ink-muted)" : "var(--ink)", display: "flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
                             <Icon paths={["M3 2v6h6", "M3 13a9 9 0 1 0 3-7.7L3 8"]} size={13} width={2} />{busy ? "Replaying…" : "Replay"}
                           </HoverButton>
                         </div>
                         {rowErr && (
-                          <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "9px 16px 13px", borderBottom: "1px solid #131318", background: rowErr.auth ? "rgba(224,160,60,0.06)" : "rgba(204,41,54,0.06)" }}>
-                            <span style={{ fontSize: "12px", color: rowErr.auth ? "#E0A03C" : "#F2697A" }}>{rowErr.text}</span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "9px 16px 13px", borderBottom: "1px solid var(--rule)", background: rowErr.auth ? "var(--ground-raised)" : "var(--bad-dim)" }}>
+                            <span style={{ fontSize: "var(--text-base)", color: rowErr.auth ? "var(--ink)" : "var(--bad)" }}>{rowErr.text}</span>
                             <div style={{ flex: 1 }} />
-                            <HoverButton onClick={() => dismissDlqRowError(d.id)} hoverStyle={{ background: "rgba(255,255,255,0.04)" }} style={{ padding: "5px 10px", border: "1px solid #2A2A30", cursor: "pointer", font: "inherit", fontSize: "11.5px", background: "transparent", color: "#B4B4BC" }}>Dismiss</HoverButton>
+                            <HoverButton onClick={() => dismissDlqRowError(d.id)} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ padding: "5px 10px", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-2xs)", background: "transparent", color: "var(--ink-muted)" }}>Dismiss</HoverButton>
                           </div>
                         )}
                       </div>
@@ -2127,16 +2137,16 @@ export default function MaestroConsole() {
           {screen === "archived" && (
             <div style={{ maxWidth: "1040px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "18px" }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
-                <HoverButton onClick={() => go("fleet")} aria-label="Back to fleet" hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", flex: "none", marginTop: "2px", background: "none", border: "1px solid #2A2A30", cursor: "pointer", color: "#8A8A92" }}>
+                <HoverButton onClick={() => go("fleet")} aria-label="Back to fleet" hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", flex: "none", marginTop: "2px", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", color: "var(--ink-muted)" }}>
                   <Icon paths={["M19 12H5", "M12 19l-7-7 7-7"]} size={17} width={2} />
                 </HoverButton>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "25px", color: "#EFEFEF" }}>Archived modules</div>
-                  <div style={{ fontSize: "13px", color: "#8A8A92", marginTop: "6px" }}>Off the board, agents dormant — no watching, no cost. History is preserved; restore any of them to bring the agent back.</div>
+                  <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)" }}>Archived modules</div>
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "6px" }}>Off the board, agents dormant — no watching, no cost. History is preserved; restore any of them to bring the agent back.</div>
                 </div>
               </div>
               {archived.status === "ready" && archived.data.length > 0 && (
-                <FocusInput value={archivedQuery} onChange={(e) => setArchivedQuery(e.target.value)} placeholder="Search archived modules…" aria-label="Search archived modules" focusStyle={{ borderColor: "#3a3a42" }} style={{ width: "100%", maxWidth: "360px", padding: "10px 13px", background: "#131318", border: "1px solid #24242B", color: "#EFEFEF", font: "inherit", fontSize: "13px", outline: "none" }} />
+                <FocusInput value={archivedQuery} onChange={(e) => setArchivedQuery(e.target.value)} placeholder="Search archived modules…" aria-label="Search archived modules" focusStyle={{ borderColor: "var(--ink-muted)" }} style={{ width: "100%", maxWidth: "360px", padding: "10px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule-strong)", color: "var(--ink)", font: "inherit", fontSize: "var(--text-base)" }} />
               )}
               {archived.status === "loading" && <ScreenMessage tone="loading" title="Loading archived modules…" />}
               {archived.status === "error" && <ScreenMessage tone="error" title="Could not load archived modules" detail={archived.error} onRetry={retry} />}
@@ -2150,17 +2160,17 @@ export default function MaestroConsole() {
                   : archived.data;
                 return (
                   <div style={{ display: "flex", flexDirection: "column", gap: "9px" }}>
-                    {rows.length === 0 && <span style={{ fontSize: "13px", color: "#58585E" }}>No archived modules match “{archivedQuery.trim()}”.</span>}
+                    {rows.length === 0 && <span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>No archived modules match “{archivedQuery.trim()}”.</span>}
                     {rows.map((m) => (
-                      <div key={m.id} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 15px", background: "#0D0D0F", border: "1px solid #24242B" }}>
+                      <div key={m.id} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 15px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)" }}>
                         <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: "14px", color: "#DCDCE0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name}</div>
-                          <div style={{ fontFamily: MONO, fontSize: "11px", color: "#58585E", marginTop: "3px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.composer_name ?? "—"}{m.runnable_ref ? ` · ${m.runnable_ref}` : ""}</div>
+                          <div style={{ fontSize: "var(--text-base)", color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name}</div>
+                          <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "3px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.composer_name ?? "—"}{m.runnable_ref ? ` · ${m.runnable_ref}` : ""}</div>
                         </div>
-                        <HoverButton onClick={() => void unarchiveModule(m.id)} disabled={!!unarchiveBusy[m.id]} aria-label={`Unarchive ${m.name}`} hoverStyle={{ borderColor: "#2FB67C", color: "#2FB67C" }} style={{ padding: "8px 14px", background: "none", border: "1px solid #2A2A30", color: unarchiveBusy[m.id] ? "#58585E" : "#B4B4BC", cursor: unarchiveBusy[m.id] ? "not-allowed" : "pointer", font: "inherit", fontSize: "12px", flex: "none" }}>{unarchiveBusy[m.id] ? "Restoring…" : "Unarchive"}</HoverButton>
+                        <HoverButton onClick={() => void unarchiveModule(m.id)} disabled={!!unarchiveBusy[m.id]} aria-label={`Unarchive ${m.name}`} hoverStyle={{ borderColor: "var(--ink)", color: "var(--ink)" }} style={{ padding: "8px 14px", background: "none", border: "1px solid var(--rule-strong)", color: unarchiveBusy[m.id] ? "var(--ink-muted)" : "var(--ink-muted)", cursor: unarchiveBusy[m.id] ? "not-allowed" : "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", flex: "none" }}>{unarchiveBusy[m.id] ? "Restoring…" : "Unarchive"}</HoverButton>
                       </div>
                     ))}
-                    {unarchiveError && <div role="alert" style={{ fontFamily: MONO, fontSize: "12px", color: "#F2697A" }}>{unarchiveError}</div>}
+                    {unarchiveError && <div role="alert" style={{ fontFamily: MONO, fontSize: "var(--text-xs)", color: "var(--bad)" }}>{unarchiveError}</div>}
                   </div>
                 );
               })()}
@@ -2171,12 +2181,12 @@ export default function MaestroConsole() {
           {screen === "cost" && (
             <div style={{ maxWidth: "1040px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "18px" }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
-                <HoverButton onClick={() => go("fleet")} aria-label="Back to fleet" hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", flex: "none", marginTop: "2px", background: "none", border: "1px solid #2A2A30", cursor: "pointer", color: "#8A8A92" }}>
+                <HoverButton onClick={() => go("fleet")} aria-label="Back to fleet" hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", flex: "none", marginTop: "2px", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", color: "var(--ink-muted)" }}>
                   <Icon paths={["M19 12H5", "M12 19l-7-7 7-7"]} size={17} width={2} />
                 </HoverButton>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontFamily: SYNE, fontWeight: 800, fontSize: "25px", color: "#EFEFEF" }}>Fleet LLM spend</div>
-                  <div style={{ fontSize: "13px", color: "#8A8A92", marginTop: "6px" }}>Per-agent breakdown, ranked by spend. Archived Modules are excluded. Summed from each verb&apos;s recorded LLM cost.</div>
+                  <div style={{ ...DISPLAY, fontSize: "var(--text-2xl)", color: "var(--ink)" }}>Fleet LLM spend</div>
+                  <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "6px" }}>Per-agent breakdown, ranked by spend. Archived Modules are excluded. Summed from each verb&apos;s recorded LLM cost.</div>
                 </div>
               </div>
               <CostPanel detailed />
@@ -2190,8 +2200,8 @@ export default function MaestroConsole() {
 }
 
 // ---- small presentational helpers ----
-const primaryBtn: React.CSSProperties = { flex: 1, padding: "11px", border: "none", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "14px", fontWeight: 600, background: "#CC2936", color: "#fff" };
-const ghostBtn: React.CSSProperties = { padding: "11px 16px", border: "1px solid #2A2A30", borderRadius: "8px", cursor: "pointer", font: "inherit", fontSize: "14px", background: "transparent", color: "#B4B4BC" };
+const primaryBtn: React.CSSProperties = { flex: 1, padding: "11px", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", fontWeight: 600, background: "var(--ink)", color: "var(--ink-inverse)" };
+const ghostBtn: React.CSSProperties = { padding: "11px 16px", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-sm)", background: "transparent", color: "var(--ink-muted)" };
 
 // ApplyStatus ("applied" | "queued" | "blocked" | "conflict" | "failed" |
 // "no_op" — types.ts) plus the console-only statuses layered on top: the
@@ -2200,28 +2210,16 @@ const ghostBtn: React.CSSProperties = { padding: "11px 16px", border: "1px solid
 // status), and the client-surfaced "auth_required" / "error" (a 401 or any
 // other thrown ApiError that isn't the rollback 409 conflict path).
 const OUTCOME_COLOR: Record<string, string> = {
-  applied: "#2FB67C",
-  rolled_back: "#2FB67C",
-  queued: "#5BA0DE",
-  no_op: "#8A8A92",
-  blocked: "#CC2936",
-  conflict: "#E0A03C",
-  failed: "#CC2936",
-  rejected: "#CC2936",
-  auth_required: "#E0A03C",
-  error: "#CC2936",
-};
-const OUTCOME_SOFT: Record<string, string> = {
-  applied: "rgba(47,182,124,0.10)",
-  rolled_back: "rgba(47,182,124,0.10)",
-  queued: "rgba(59,130,196,0.10)",
-  no_op: "rgba(88,88,94,0.12)",
-  blocked: "rgba(204,41,54,0.10)",
-  conflict: "rgba(224,160,60,0.10)",
-  failed: "rgba(204,41,54,0.10)",
-  rejected: "rgba(204,41,54,0.10)",
-  auth_required: "rgba(224,160,60,0.10)",
-  error: "rgba(204,41,54,0.10)",
+  applied: "var(--good)",
+  rolled_back: "var(--good)",
+  queued: "var(--ink-faint)",
+  no_op: "var(--ink-faint)",
+  blocked: "var(--bad)",
+  conflict: "var(--warn)",
+  failed: "var(--bad)",
+  rejected: "var(--ink-faint)",
+  auth_required: "var(--warn)",
+  error: "var(--bad)",
 };
 const OUTCOME_LABEL: Record<string, string> = {
   applied: "Applied to engine",
@@ -2235,8 +2233,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   auth_required: "Operator token required",
   error: "Action failed",
 };
-function outcomeColor(s: string) { return OUTCOME_COLOR[s] ?? "#8A8A92"; }
-function outcomeSoft(s: string) { return OUTCOME_SOFT[s] ?? "rgba(88,88,94,0.12)"; }
+function outcomeColor(s: string) { return OUTCOME_COLOR[s] ?? "var(--ink-faint)"; }
 function outcomeLabel(s: string) { return OUTCOME_LABEL[s] ?? ""; }
 
 // Masthead connection-state marker for the live delta stream. Quiet when
@@ -2244,15 +2241,15 @@ function outcomeLabel(s: string) { return OUTCOME_LABEL[s] ?? ""; }
 // when the stream drops, not announcing that it hasn't. Only the degraded
 // states surface, as a subtle dot + word.
 const WS_INDICATOR_META: Record<"reconnecting" | "offline", { label: string; color: string }> = {
-  reconnecting: { label: "Reconnecting", color: "#E0A03C" },
-  offline: { label: "Offline", color: "#58585E" },
+  reconnecting: { label: "Reconnecting", color: "var(--warn)" },
+  offline: { label: "Offline", color: "var(--ink-faint)" },
 };
 function ConnectionIndicator({ state }: { state: "live" | "reconnecting" | "offline" }) {
   if (state === "live") return null;
   const meta = WS_INDICATOR_META[state];
   return (
-    <div role="status" aria-label={`Connection: ${meta.label}`} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "0 6px", fontFamily: MONO, fontSize: "10.5px", letterSpacing: "0.06em", textTransform: "uppercase", color: "#8A8A92", flex: "none" }}>
-      <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: meta.color, flex: "none" }} />
+    <div role="status" aria-label={`Connection: ${meta.label}`} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "0 6px", fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)", flex: "none" }}>
+      <span style={{ width: "6px", height: "6px", background: meta.color, flex: "none" }} />
       {meta.label}
     </div>
   );
@@ -2318,38 +2315,28 @@ function ChatBubble({ m, onRetry, size, stream, onStreamDone }: { m: ChatMsg; on
   const invokeZone = m.zone != null ? D.zoneMeta(m.zone) : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: lg ? "5px" : "4px", alignItems: isUser ? "flex-end" : "flex-start" }}>
-      <span style={{ fontFamily: MONO, fontSize: lg ? "10px" : "9.5px", letterSpacing: "0.1em", textTransform: "uppercase", color: "#484850" }}>{m.error ? "error" : m.role}</span>
+      <span style={{ fontFamily: MONO, fontSize: lg ? "10px" : "9.5px", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)" }}>{m.error ? "error" : m.role}</span>
       <div style={{
-        maxWidth: lg ? "680px" : "90%",
-        minWidth: 0,
-        padding: lg ? "13px 16px" : "10px 13px",
-        borderRadius: lg ? 0 : "11px",
-        fontSize: lg ? "14.5px" : "13px",
-        lineHeight: lg ? 1.6 : 1.5,
-        background: m.error ? "rgba(204,41,54,0.10)" : isUser ? "#24242B" : "#131318",
-        border: `1px solid ${m.error ? "rgba(204,41,54,0.34)" : isUser ? "#2E2E36" : "#1C1C22"}`,
-        color: m.error ? "#F2697A" : "#DCDCE0",
-        overflowWrap: "anywhere",
-      }}>
+        maxWidth: lg ? "680px" : "90%", minWidth: 0, padding: lg ? "13px 16px" : "10px 13px", fontSize: lg ? "var(--text-base)" : "1rem", lineHeight: lg ? 1.6 : 1.5, background: m.error ? "var(--bad-dim)" : isUser ? "var(--ground-sunken)" : "var(--ground-raised)", border: `1px solid ${m.error ? "var(--bad)" : isUser ? "var(--rule)" : "var(--rule)"}`, color: m.error ? "var(--bad)" : "var(--ink)", overflowWrap: "anywhere" }}>
         {/* Agent replies render as sanitized rich content (fenced/inline code,
             lists) — user text and error copy stay verbatim plain text. A fresh
             live reply is typewriter-revealed; history renders whole. */}
         {!isUser && !m.error ? <StreamingText text={m.text} active={!!stream} onDone={onStreamDone ?? NOOP} /> : m.text}
         {m.error && m.retryText && (
           <div style={{ marginTop: "9px" }}>
-            <HoverButton onClick={() => onRetry(m.retryText!)} hoverStyle={{ background: "rgba(255,255,255,0.06)" }} style={{ padding: "5px 11px", border: "1px solid rgba(204,41,54,0.40)", background: "transparent", color: "#F2697A", cursor: "pointer", font: "inherit", fontSize: "11.5px", fontWeight: 600 }}>Retry</HoverButton>
+            <HoverButton onClick={() => onRetry(m.retryText!)} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ padding: "5px 11px", border: "1px solid var(--bad)", background: "transparent", color: "var(--bad)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600 }}>Retry</HoverButton>
           </div>
         )}
       </div>
       {m.invoked && (
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "10.5px", color: "#2FB67C" }}>
-          <Icon paths={["M13 2 3 14h7l-1 8 10-12h-7z"]} size={11} stroke="#2FB67C" width={2} />
+        <div style={{ fontFamily: MONO, display: "flex", alignItems: "center", gap: "6px", fontSize: "var(--text-2xs)", color: "var(--ink)" }}>
+          <Icon paths={["M13 2 3 14h7l-1 8 10-12h-7z"]} size={11} stroke="var(--good)" width={2} />
           invoked the runnable
-          {invokeZone && <span style={{ fontSize: "9px", fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", padding: "1px 7px", borderRadius: "4px", background: invokeZone.soft, color: invokeZone.c }}>{invokeZone.label} zone</span>}
+          {invokeZone && <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600, letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", padding: "1px 7px", background: "var(--ground-raised)", border: `1px solid ${invokeZone.c}`, color: "var(--ink)" }}>{invokeZone.label} zone</span>}
         </div>
       )}
       {!m.invoked && !isUser && !m.error && m.invokeAllowed === false && (
-        <div style={{ fontSize: "10px", color: "#58585E" }}>read-only turn — invoke was not permitted (Allow invoke is off)</div>
+        <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>read-only turn — invoke was not permitted (Allow invoke is off)</div>
       )}
     </div>
   );
@@ -2361,8 +2348,8 @@ function TypingBubble({ size }: { size: "lg" | "sm" }) {
   const lg = size === "lg";
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: lg ? "5px" : "4px", alignItems: "flex-start" }}>
-      <span style={{ fontFamily: MONO, fontSize: lg ? "10px" : "9.5px", letterSpacing: "0.1em", textTransform: "uppercase", color: "#484850" }}>agent</span>
-      <div style={{ padding: lg ? "13px 16px" : "10px 13px", borderRadius: lg ? 0 : "11px", fontSize: lg ? "14.5px" : "13px", background: "#131318", border: "1px solid #1C1C22", color: "#58585E" }}>Thinking…</div>
+      <span style={{ fontFamily: MONO, fontSize: lg ? "10px" : "9.5px", letterSpacing: "var(--tracking-wide)", textTransform: "uppercase", color: "var(--ink-muted)" }}>agent</span>
+      <div style={{ padding: lg ? "13px 16px" : "10px 13px", fontSize: lg ? "var(--text-base)" : "1rem", background: "var(--ground-sunken)", border: "1px solid var(--rule)", color: "var(--ink-muted)" }}>Thinking…</div>
     </div>
   );
 }
@@ -2372,13 +2359,13 @@ function TypingBubble({ size }: { size: "lg" | "sm" }) {
  * runnable (not just answer questions about it). */
 function AllowInvokeToggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
-    <HoverButton onClick={onClick} aria-pressed={on} hoverStyle={{ background: "rgba(255,255,255,0.03)" }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "9px 16px", background: "none", border: "none", borderTop: "1px solid #1C1C22", cursor: "pointer", font: "inherit", textAlign: "left" }}>
+    <HoverButton onClick={onClick} aria-pressed={on} hoverStyle={{ background: "var(--ground-sunken)" }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%", padding: "9px 16px", background: "none", border: "none", borderTop: "1px solid var(--rule)", cursor: "pointer", font: "inherit", textAlign: "left" }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: "11.5px", fontWeight: 600, color: "#DCDCE0" }}>Allow invoke</div>
-        <div style={{ fontSize: "10.5px", color: "#58585E", marginTop: "1px" }}>{on ? "On — the agent may run this runnable this turn." : "Off — read-only replies only."}</div>
+        <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 600, color: "var(--ink)" }}>Allow invoke</div>
+        <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", color: "var(--ink-muted)", marginTop: "1px" }}>{on ? "On — the agent may run this runnable this turn." : "Off — read-only replies only."}</div>
       </div>
-      <span style={{ width: "32px", height: "17px", borderRadius: "999px", background: on ? "#CC2936" : "#24242B", flex: "none", padding: "2px", transition: "background 140ms" }}>
-        <span style={{ display: "block", width: "13px", height: "13px", borderRadius: "50%", background: "#EFEFEF", transform: on ? "translateX(15px)" : "translateX(0)", transition: "transform 140ms" }} />
+      <span style={{ width: "32px", height: "17px", background: on ? "var(--ink)" : "var(--ink-faint)", flex: "none", padding: "2px", transition: "background 140ms" }}>
+        <span style={{ display: "block", width: "13px", height: "13px", background: "var(--ground-raised)", transform: on ? "translateX(15px)" : "translateX(0)", transition: "transform 140ms" }} />
       </span>
     </HoverButton>
   );
@@ -2387,7 +2374,7 @@ function AllowInvokeToggle({ on, onClick }: { on: boolean; onClick: () => void }
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E", marginBottom: "13px" }}>{title}</div>
+      <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: "13px" }}>{title}</div>
       {children}
     </div>
   );
@@ -2409,12 +2396,12 @@ function FilterSelect({ label, value, options, onChange }: {
   const active = value !== null;
   return (
     <label style={{ display: "flex", alignItems: "center", gap: "7px" }}>
-      <span style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.18em", textTransform: "uppercase", color: "#58585E" }}>{label}</span>
+      <span style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>{label}</span>
       <select
         aria-label={label}
         value={active ? (value as string) : FILTER_ALL}
         onChange={(e) => onChange(e.target.value === FILTER_ALL ? null : e.target.value)}
-        style={{ padding: "5px 8px", background: "#131318", border: `1px solid ${active ? "#3a3a42" : "#24242B"}`, borderRadius: "6px", color: active ? "#DCDCE0" : "#8A8A92", font: "inherit", fontFamily: MONO, fontSize: "11px", outline: "none", cursor: "pointer" }}
+        style={{ padding: "5px 8px", background: "var(--ground-sunken)", border: `1px solid ${active ? "var(--ink-muted)" : "var(--rule-strong)"}`, color: active ? "var(--ink)" : "var(--ink-muted)", font: "inherit", fontFamily: MONO, fontSize: "var(--text-2xs)", cursor: "pointer" }}
       >
         <option value={FILTER_ALL}>All</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -2425,8 +2412,8 @@ function FilterSelect({ label, value, options, onChange }: {
 
 function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "14px", padding: "11px 13px", background: "#131318", border: "1px solid #1C1C22" }}>
-      <span style={{ fontSize: "13px", color: "#8A8A92" }}>{label}</span>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "14px", padding: "11px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule)" }}>
+      <span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>{label}</span>
       {children}
     </div>
   );
@@ -2434,10 +2421,10 @@ function SettingRow({ label, children }: { label: string; children: React.ReactN
 
 function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
   return (
-    <HoverButton onClick={onClick} hoverStyle={{ borderColor: "#2A2A30" }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "14px", padding: "12px 13px", background: "#131318", border: "1px solid #1C1C22", cursor: "pointer", font: "inherit", textAlign: "left" }}>
-      <span style={{ fontSize: "13px", color: "#DCDCE0" }}>{label}</span>
-      <span style={{ width: "34px", height: "18px", borderRadius: "999px", background: on ? "#CC2936" : "#24242B", flex: "none", padding: "2px", transition: "background 140ms" }}>
-        <span style={{ display: "block", width: "14px", height: "14px", borderRadius: "50%", background: "#EFEFEF", transform: on ? "translateX(16px)" : "translateX(0)", transition: "transform 140ms" }} />
+    <HoverButton onClick={onClick} hoverStyle={{ borderColor: "var(--rule)" }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "14px", padding: "12px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule)", cursor: "pointer", font: "inherit", fontFamily: MONO, textAlign: "left" }}>
+      <span style={{ fontSize: "var(--text-base)", color: "var(--ink)" }}>{label}</span>
+      <span style={{ width: "34px", height: "18px", background: on ? "var(--ink)" : "var(--ink-faint)", flex: "none", padding: "2px", transition: "background 140ms" }}>
+        <span style={{ display: "block", width: "14px", height: "14px", background: "var(--ground-raised)", transform: on ? "translateX(16px)" : "translateX(0)", transition: "transform 140ms" }} />
       </span>
     </HoverButton>
   );
@@ -2446,8 +2433,8 @@ function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: (
 function MetaCol({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div style={{ fontSize: "9px", letterSpacing: "0.18em", textTransform: "uppercase", color: "#58585E" }}>{label}</div>
-      <div style={{ fontFamily: MONO, fontSize: "13px", color: "#DCDCE0", marginTop: "4px" }}>{value}</div>
+      <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>{label}</div>
+      <div style={{ fontFamily: MONO, fontSize: "var(--text-sm)", color: "var(--ink)", marginTop: "4px" }}>{value}</div>
     </div>
   );
 }
@@ -2457,14 +2444,14 @@ function MetaCol({ label, value }: { label: string; value: string }) {
  * Minimal, on-theme with the rest of the console — not a redesign.
  */
 function ScreenMessage({ tone, title, detail, onRetry, action }: { tone: "loading" | "error" | "empty"; title: string; detail?: string; onRetry?: () => void; action?: React.ReactNode }) {
-  const color = tone === "error" ? "#F2697A" : tone === "empty" ? "#8A8A92" : "#B4B4BC";
-  const border = tone === "error" ? "rgba(204,41,54,0.34)" : "#1C1C22";
+  const color = tone === "error" ? "var(--bad)" : tone === "empty" ? "var(--ink)" : "var(--ink-muted)";
+  const border = tone === "error" ? "var(--bad)" : "var(--rule)";
   return (
-    <div role={tone === "error" ? "alert" : "status"} style={{ maxWidth: "560px", margin: "48px auto", textAlign: "center", padding: "36px 24px", border: `1px solid ${border}`, background: "#0D0D0F" }}>
-      <div style={{ fontFamily: SYNE, fontWeight: 700, fontSize: "15px", color }}>{title}</div>
-      {detail && <div style={{ fontSize: "12.5px", color: "#8A8A92", marginTop: "10px", lineHeight: 1.5, fontFamily: tone === "error" ? MONO : "inherit" }}>{detail}</div>}
+    <div role={tone === "error" ? "alert" : "status"} style={{ maxWidth: "560px", margin: "48px auto", textAlign: "center", padding: "36px 24px", border: `1px solid ${border}`, background: "var(--ground-raised)" }}>
+      <div style={{ ...DISPLAY, fontSize: "var(--text-lg)", color }}>{title}</div>
+      {detail && <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)", marginTop: "10px", lineHeight: 1.5, ...(tone === "error" ? { fontFamily: MONO, fontSize: "var(--text-xs)" } : {}) }}>{detail}</div>}
       {onRetry && (
-        <HoverButton onClick={onRetry} hoverStyle={{ borderColor: "#3a3a42", color: "#EFEFEF" }} style={{ marginTop: "16px", padding: "8px 16px", border: "1px solid #2A2A30", background: "transparent", color: "#B4B4BC", cursor: "pointer", font: "inherit", fontSize: "12.5px" }}>Retry</HoverButton>
+        <HoverButton onClick={onRetry} hoverStyle={{ borderColor: "var(--ink-muted)", color: "var(--ink)" }} style={{ marginTop: "16px", padding: "8px 16px", border: "1px solid var(--rule-strong)", background: "transparent", color: "var(--ink-muted)", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)" }}>Retry</HoverButton>
       )}
       {action}
     </div>

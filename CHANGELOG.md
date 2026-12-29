@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Light cockpit.** The operator console has a new look: a light ground,
+  hairline rules, square corners, and self-hosted Fraunces, ET Book and IBM Plex
+  Mono in place of the Google Fonts. Crimson now only means negative, failed or
+  destructive. Appearance only: no behavior changed.
+
 ## [1.0.0] - 2026-08-05
 
 First public release. Everything 0.1.0 proved is now hardened at the seams: the

@@ -104,12 +104,12 @@ export function RoninMark({ width, height, style }: { width?: number; height?: n
   );
 }
 
-/** Masthead lockup: the white ("light") logo — white figure, red eyes, detail intact. */
-export function RoninMarkWhite({ height = 40, style }: { height?: number; style?: React.CSSProperties }) {
+/** Masthead lockup: the ink logo at a fixed height. */
+export function RoninMarkMasthead({ height = 40, style }: { height?: number; style?: React.CSSProperties }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/assets/ronin-logomark-light.png"
+      src="/assets/ronin-logomark-transparent.png"
       alt="Ronin"
       style={{ width: "auto", height, objectFit: "contain", ...style }}
     />

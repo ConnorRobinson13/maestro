@@ -76,39 +76,28 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
         // Spotlight: a transparent ring whose huge spread shadow dims everything else.
         <div
           style={{
-            position: "fixed",
-            top: rect.top - PAD, left: rect.left - PAD,
-            width: rect.width + PAD * 2, height: rect.height + PAD * 2,
-            borderRadius: "8px",
-            boxShadow: "0 0 0 9999px rgba(8,8,9,0.78)",
-            border: "1px solid #CC2936",
-            pointerEvents: "none",
-          }}
+            position: "fixed", top: rect.top - PAD, left: rect.left - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2, boxShadow: "0 0 0 9999px var(--scrim)", border: "1px solid var(--ink)", pointerEvents: "none" }}
         />
       ) : (
-        <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(8,8,9,0.78)" }} />
+        <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "var(--scrim)" }} />
       )}
 
       <div
         style={{
-          position: "fixed", width: "320px", maxWidth: "92vw",
-          background: "#0D0D0F", border: "1px solid #2A2A30",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.55)", padding: "18px 20px",
-          display: "flex", flexDirection: "column", gap: "10px", ...card,
-        }}
+          position: "fixed", width: "320px", maxWidth: "92vw", background: "var(--ground-raised)", border: "1px solid var(--rule)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "10px", ...card }}
       >
-        <div style={{ fontSize: "15px", fontWeight: 600, color: "#EFEFEF" }}>{step.title}</div>
-        <div style={{ fontSize: "13px", lineHeight: 1.5, color: "#B4B4BC" }}>{step.body}</div>
+        <div style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--ink)" }}>{step.title}</div>
+        <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.4, color: "var(--ink-muted)" }}>{step.body}</div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "4px" }}>
-          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "11px", color: "#58585E" }}>{`${i + 1} / ${steps.length}`}</span>
+          <span style={{ fontFamily: "var(--font-console)", fontSize: "var(--text-2xs)", color: "var(--ink-muted)" }}>{`${i + 1} / ${steps.length}`}</span>
           <div style={{ flex: 1 }} />
           {!last && (
-            <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", font: "inherit", fontSize: "12.5px", color: "#8A8A92" }}>Skip</button>
+            <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: "var(--font-console)", fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>Skip</button>
           )}
           {i > 0 && (
-            <button onClick={back} style={{ padding: "7px 12px", background: "none", border: "1px solid #2A2A30", cursor: "pointer", font: "inherit", fontSize: "12.5px", color: "#B4B4BC" }}>Back</button>
+            <button onClick={back} style={{ padding: "7px 12px", background: "none", border: "1px solid var(--rule-strong)", cursor: "pointer", font: "inherit", fontFamily: "var(--font-console)", fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>Back</button>
           )}
-          <button onClick={next} style={{ padding: "7px 14px", background: "#CC2936", border: "none", cursor: "pointer", font: "inherit", fontSize: "12.5px", fontWeight: 600, color: "#fff" }}>{last ? "Done" : "Next"}</button>
+          <button onClick={next} style={{ padding: "7px 14px", background: "var(--ink)", border: "none", cursor: "pointer", font: "inherit", fontFamily: "var(--font-console)", fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--ink-inverse)" }}>{last ? "Done" : "Next"}</button>
         </div>
       </div>
     </div>

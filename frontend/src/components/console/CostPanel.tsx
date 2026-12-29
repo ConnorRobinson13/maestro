@@ -15,14 +15,14 @@
  *     module detail view.
  *
  * Data-fetch follows the console pattern (call `@/lib/api`, hold a Load<> union,
- * refetch when a prop changes). Styling mirrors the console's dark tokens.
+ * refetch when a prop changes). Styling uses the console's tokens (console.css).
  */
 
 import React, { useEffect, useState } from "react";
 import { getCosts } from "@/lib/api";
 import type { CostModuleRow, CostSummary } from "@/lib/types";
 
-const MONO = "'JetBrains Mono', monospace";
+const MONO = "var(--font-console)";
 
 type Load<T> =
   | { status: "loading" }
@@ -44,8 +44,8 @@ function tokens(n: number): string {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-      <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.18em", textTransform: "uppercase", color: "#58585E" }}>{label}</div>
-      <div style={{ fontFamily: MONO, fontSize: "17px", color: "#EFEFEF" }}>{value}</div>
+      <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>{label}</div>
+      <div style={{ fontFamily: MONO, fontSize: "var(--text-lg)", color: "var(--ink)" }}>{value}</div>
     </div>
   );
 }
@@ -75,26 +75,19 @@ export default function CostPanel({
   }, [moduleId]);
 
   const wrap: React.CSSProperties = {
-    border: "1px solid #2A2A30",
-    background: "#1C1C22",
-    padding: "16px 18px",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "14px",
-  };
+    border: "1px solid var(--rule)", background: "var(--ground-raised)", padding: "16px 18px", display: "flex", flexDirection: "column", gap: "14px" };
 
   const heading = (
-    <div style={{ fontSize: "9px", fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", color: "#58585E" }}>
+    <div style={{ fontFamily: MONO, fontSize: "var(--text-2xs)", fontWeight: 500, letterSpacing: "var(--tracking-console)", textTransform: "uppercase", color: "var(--ink-muted)" }}>
       {moduleId != null ? "Agent spend" : "Fleet LLM spend"}
     </div>
   );
 
   if (state.status === "loading") {
-    return <div style={wrap} aria-busy="true">{heading}<div style={{ fontSize: "12px", color: "#8A8A92" }}>Loading cost…</div></div>;
+    return <div style={wrap} aria-busy="true">{heading}<div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>Loading cost…</div></div>;
   }
   if (state.status === "error") {
-    return <div style={wrap}>{heading}<div role="alert" style={{ fontSize: "12px", color: "#E14250" }}>Could not load cost: {state.error}</div></div>;
+    return <div style={wrap}>{heading}<div role="alert" style={{ fontSize: "var(--text-base)", color: "var(--bad)" }}>Could not load cost: {state.error}</div></div>;
   }
 
   const { modules, total } = state.data;
@@ -142,7 +135,7 @@ export default function CostPanel({
           <button
             type="button"
             onClick={onViewBreakdown}
-            style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: "7px", padding: 0, background: "none", border: "none", cursor: "pointer", font: "inherit", fontSize: "12px", fontWeight: 600, color: "#E14250" }}
+            style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: "7px", padding: 0, background: "none", border: "none", cursor: "pointer", font: "inherit", fontFamily: MONO, fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--ink)" }}
           >
             View full breakdown
             <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -160,11 +153,11 @@ export default function CostPanel({
     <div style={wrap}>
       {execRow}
       {ranked.length === 0 ? (
-        <div style={{ fontSize: "12px", color: "#8A8A92" }}>No modules registered yet.</div>
+        <div style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>No modules registered yet.</div>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-base)" }}>
           <thead>
-            <tr style={{ textAlign: "left", color: "#58585E" }}>
+            <tr style={{ textAlign: "left", color: "var(--ink-muted)", fontFamily: MONO, fontSize: "var(--text-2xs)", letterSpacing: "var(--tracking-console)", textTransform: "uppercase" }}>
               <th style={{ padding: "6px 8px", fontWeight: 500 }}>Module</th>
               <th style={{ padding: "6px 8px", fontWeight: 500 }}>Agent</th>
               <th style={{ padding: "6px 8px", fontWeight: 500, textAlign: "right" }}>Calls</th>
@@ -174,12 +167,12 @@ export default function CostPanel({
           </thead>
           <tbody>
             {ranked.map((m) => (
-              <tr key={m.module_id} style={{ borderTop: "1px solid #24242B" }}>
-                <td style={{ padding: "7px 8px", fontFamily: MONO, color: "#EFEFEF" }}>{m.name ?? `#${m.module_id}`}</td>
-                <td style={{ padding: "7px 8px", color: "#8A8A92" }}>{m.composer_name ?? "—"}</td>
-                <td style={{ padding: "7px 8px", textAlign: "right", fontFamily: MONO, color: "#B4B4BC" }}>{m.calls}</td>
-                <td style={{ padding: "7px 8px", textAlign: "right", fontFamily: MONO, color: "#B4B4BC" }}>{tokens(m.input_tokens + m.output_tokens)}</td>
-                <td style={{ padding: "7px 8px", textAlign: "right", fontFamily: MONO, color: m.cost_usd > 0 ? "#EFEFEF" : "#58585E" }}>{usd(m.cost_usd)}</td>
+              <tr key={m.module_id} style={{ borderTop: "1px solid var(--rule-strong)" }}>
+                <td style={{ padding: "7px 8px", fontFamily: MONO, color: "var(--ink)" }}>{m.name ?? `#${m.module_id}`}</td>
+                <td style={{ padding: "7px 8px", color: "var(--ink-muted)" }}>{m.composer_name ?? "—"}</td>
+                <td style={{ padding: "7px 8px", textAlign: "right", fontFamily: MONO, color: "var(--ink-muted)" }}>{m.calls}</td>
+                <td style={{ padding: "7px 8px", textAlign: "right", fontFamily: MONO, color: "var(--ink-muted)" }}>{tokens(m.input_tokens + m.output_tokens)}</td>
+                <td style={{ padding: "7px 8px", textAlign: "right", fontFamily: MONO, color: m.cost_usd > 0 ? "var(--ink)" : "var(--ink-muted)" }}>{usd(m.cost_usd)}</td>
               </tr>
             ))}
           </tbody>

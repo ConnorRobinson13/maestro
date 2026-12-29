@@ -78,14 +78,16 @@ export interface DlqItem {
 }
 
 // ---- meta helpers ----
-export interface ZoneMeta { c: string; soft: string; bd: string; label: string; sub: string }
+/** `c` colours marks, bars and borders; `fg` is the readable text colour for the
+ * same state (green and amber are too faint for words on a light ground). */
+export interface ZoneMeta { c: string; fg: string; soft: string; bd: string; label: string; sub: string }
 
 export function zoneMeta(z: Zone | string): ZoneMeta {
   const M: Record<string, ZoneMeta> = {
-    green: { c: "#2FB67C", soft: "rgba(47,182,124,0.12)", bd: "rgba(47,182,124,0.32)", label: "Green", sub: "Autonomous" },
-    yellow: { c: "#E0A03C", soft: "rgba(224,160,60,0.12)", bd: "rgba(224,160,60,0.34)", label: "Yellow", sub: "Approval required" },
-    red: { c: "#CC2936", soft: "rgba(204,41,54,0.12)", bd: "rgba(204,41,54,0.34)", label: "Red", sub: "Blocked" },
-    offline: { c: "#58585E", soft: "rgba(88,88,94,0.12)", bd: "rgba(88,88,94,0.30)", label: "Offline", sub: "No agent" },
+    green: { c: "var(--good)", fg: "var(--ink)", soft: "var(--ground-raised)", bd: "var(--good)", label: "Green", sub: "Autonomous" },
+    yellow: { c: "var(--warn)", fg: "var(--ink)", soft: "var(--ground-raised)", bd: "var(--warn)", label: "Yellow", sub: "Approval required" },
+    red: { c: "var(--bad)", fg: "var(--bad)", soft: "var(--ground-raised)", bd: "var(--bad)", label: "Red", sub: "Blocked" },
+    offline: { c: "var(--ink-faint)", fg: "var(--ink-muted)", soft: "var(--ground-raised)", bd: "var(--ink-faint)", label: "Offline", sub: "No agent" },
   };
   return M[z] || M.offline;
 }
@@ -95,14 +97,15 @@ export function zoneMeta(z: Zone | string): ZoneMeta {
  *
  * NOT a zone — it never enters the zone math, and the change it describes is
  * still gated at red. It is a fourth *appearance* for the one case where red
- * means "I had nothing to look at": slate rather than danger-red, because
+ * means "I had nothing to look at": grey rather than danger-red, because
  * nothing about the change has been found risky. `zoneMeta`-shaped so the
  * verdict panel can swap it in wherever a `ZoneMeta` is expected.
  */
 export const UNASSESSABLE_META: ZoneMeta = {
-  c: "#7E8A9B",
-  soft: "rgba(126,138,155,0.12)",
-  bd: "rgba(126,138,155,0.34)",
+  c: "var(--ink-muted)",
+  fg: "var(--ink)",
+  soft: "var(--ground-sunken)",
+  bd: "var(--rule-strong)",
   label: "Unassessable",
   sub: "Could not be assessed",
 };
@@ -141,8 +144,8 @@ export interface BlockedBanner {
 export function blockedBanner(unassessable: boolean): BlockedBanner {
   if (!unassessable) {
     return {
-      c: "#F2697A", bd: "rgba(204,41,54,0.40)", bg: "rgba(204,41,54,0.10)",
-      btnBg: "#221316", btnFg: "#6b4348",
+      c: "var(--bad)", bd: "var(--bad)", bg: "var(--ground-raised)",
+      btnBg: "var(--ground-sunken)", btnFg: "var(--ink-muted)",
       icon: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z", "m15 9-6 6M9 9l6 6"],
       title: "Blocked — red zone",
       body: "This change cannot be auto-applied. It must be executed by a human, by hand, outside Maestro.",
@@ -150,7 +153,7 @@ export function blockedBanner(unassessable: boolean): BlockedBanner {
   }
   return {
     c: UNASSESSABLE_META.c, bd: UNASSESSABLE_META.bd, bg: UNASSESSABLE_META.soft,
-    btnBg: "#191B1E", btnFg: "#5C646E",
+    btnBg: "var(--ground-sunken)", btnFg: "var(--ink-muted)",
     icon: UNASSESSABLE_ICON,
     title: "Blocked — nothing to assess",
     body: "The agent had nothing to classify — see what stopped the assessment above. This is the fail-safe working, not a risk finding: nothing here says the change is dangerous. Once the change can be read and diffed, a fresh proposal is classified normally.",
@@ -170,7 +173,7 @@ export interface Seg { color: string; v: string }
 export interface BuiltLine { k: DiffKind | "src"; a: number | ""; b: number | ""; sign: string; bg: string; signColor: string; segs: Seg[] }
 
 function segColor(t: string): string {
-  return (({ com: "#5b5b63", str: "#E0A03C", kw: "#5BA0DE", num: "#44CE92", fn: "#DCDCE0", ident: "#B4B4BC", ws: "#B4B4BC", punct: "#8A8A92" }) as Record<string, string>)[t] || "#B4B4BC";
+  return (({ com: "var(--ink-muted)", str: "var(--ink-muted)", kw: "var(--ink)", num: "var(--ink)", fn: "var(--ink)", ident: "var(--ink)", ws: "var(--ink)", punct: "var(--ink-muted)" }) as Record<string, string>)[t] || "var(--ink)";
 }
 
 export function tokenize(line: string): Seg[] {
@@ -192,28 +195,28 @@ export function buildDiff(raw: DiffRow[], hunkOld: number, hunkNew: number): Bui
   let a = hunkOld, b = hunkNew, add = 0, del = 0;
   const lines: BuiltLine[] = raw.map((row) => {
     const [k, text] = row;
-    let an: number | "" = "", bn: number | "" = "", sign = "", bg = "transparent", signColor = "#484850";
-    if (k === "hunk") { bg = "rgba(59,130,196,0.06)"; }
-    else if (k === "add") { bn = b++; sign = "+"; bg = "rgba(47,182,124,0.07)"; signColor = "#2FB67C"; add++; }
-    else if (k === "del") { an = a++; sign = "−"; bg = "rgba(204,41,54,0.08)"; signColor = "#E14250"; del++; }
+    let an: number | "" = "", bn: number | "" = "", sign = "", bg = "transparent", signColor = "var(--ink-faint)";
+    if (k === "hunk") { bg = "var(--ground-sunken)"; }
+    else if (k === "add") { bn = b++; sign = "+"; bg = "var(--good-dim)"; signColor = "var(--ink)"; add++; }
+    else if (k === "del") { an = a++; sign = "−"; bg = "var(--bad-dim)"; signColor = "var(--bad)"; del++; }
     else { an = a++; bn = b++; }
-    const segs = k === "hunk" ? [{ color: "#5BA0DE", v: text }] : tokenize(text);
+    const segs = k === "hunk" ? [{ color: "var(--ink-muted)", v: text }] : tokenize(text);
     return { k, a: an, b: bn, sign, bg, signColor, segs };
   });
   return { lines, add, del };
 }
 
 export function srcLines(src: string): BuiltLine[] {
-  return src.split("\n").map((t, i) => ({ k: "src" as const, a: i + 1, b: i + 1, sign: "", bg: "transparent", signColor: "#484850", segs: tokenize(t) }));
+  return src.split("\n").map((t, i) => ({ k: "src" as const, a: i + 1, b: i + 1, sign: "", bg: "transparent", signColor: "var(--ink-faint)", segs: tokenize(t) }));
 }
 
 /** Event-kind icon colour + SVG path (timeline). */
 export const KIND_META: Record<string, { c: string; path: string }> = {
-  failure: { c: "#CC2936", path: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" },
-  diagnosis: { c: "#3B82C4", path: "M22 12h-4l-3 9L9 3l-3 9H2" },
-  proposal: { c: "#E0A03C", path: "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" },
-  conversation: { c: "#8A8A92", path: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" },
-  apply: { c: "#2FB67C", path: "M20 6 9 17l-5-5" },
-  rollback: { c: "#8A8A92", path: "M3 2v6h6 M3 13a9 9 0 1 0 3-7.7L3 8" },
-  health: { c: "#2FB67C", path: "M22 12h-4l-3 9L9 3l-3 9H2" },
+  failure: { c: "var(--bad)", path: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" },
+  diagnosis: { c: "var(--ink-muted)", path: "M22 12h-4l-3 9L9 3l-3 9H2" },
+  proposal: { c: "var(--warn)", path: "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" },
+  conversation: { c: "var(--ink-muted)", path: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" },
+  apply: { c: "var(--good)", path: "M20 6 9 17l-5-5" },
+  rollback: { c: "var(--ink-muted)", path: "M3 2v6h6 M3 13a9 9 0 1 0 3-7.7L3 8" },
+  health: { c: "var(--good)", path: "M22 12h-4l-3 9L9 3l-3 9H2" },
 };
