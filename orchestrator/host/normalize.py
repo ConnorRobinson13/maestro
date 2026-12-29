@@ -22,7 +22,7 @@ forward and degrade gracefully on partial bodies. The canonical fields:
       "job_id": "01890-...",           # also accepts id
       "error": {"message": "..."} | "...",
       "started_at": "2026-06-08T...",  # also accepts occurred_at
-      "workspace_id": "ironman",
+      "workspace_id": "ironman",       # tells same-path runnables apart
       "module_id": 7                   # OPTIONAL: if the handler knows the Module
     }
 """
@@ -129,10 +129,8 @@ def from_webhook(payload: dict, *, default_engine: str = "windmill") -> Normaliz
         job_id=job_id,
         error=_extract_error(payload),
         occurred_at=payload.get("started_at") or payload.get("occurred_at"),
-        engine_meta={
-            "workspace_id": payload.get("workspace_id"),
-            "source": "push",
-        },
+        engine_meta={"source": "push"},
+        workspace=str(payload.get("workspace_id") or "") or None,
     )
     return NormalizedFailure(
         event=event,

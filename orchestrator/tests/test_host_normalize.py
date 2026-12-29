@@ -137,7 +137,7 @@ class TestFromWebhookHappyPaths:
         result = from_webhook(payload)
         assert result.event.engine_meta.get("source") == "push"
 
-    def test_workspace_id_in_engine_meta(self):
+    def test_workspace_id_becomes_the_events_workspace(self):
         payload = {
             "path": "u/test/script",
             "job_id": "j11",
@@ -145,7 +145,7 @@ class TestFromWebhookHappyPaths:
             "workspace_id": "my-workspace",
         }
         result = from_webhook(payload)
-        assert result.event.engine_meta.get("workspace_id") == "my-workspace"
+        assert result.event.workspace == "my-workspace"
 
     def test_module_id_only_no_path(self):
         """module_id alone (no runnable path) is valid — routes by module_id."""

@@ -12,9 +12,10 @@ resolves an inbound event/message to the owning Module's agent by IDENTITY —
 never by pattern. It supports `reload()` so adding/removing a Module updates
 the live set without restarting the host.
 
-Indexing: the data-driven Watch path resolves by `(engine_adapter, runnable_ref)`,
-so the registry keeps a secondary index on that exact tuple (opaque ref matched
-as an identity key, never parsed).
+Indexing: the data-driven Watch path resolves by engine, runnable ref and
+workspace. The registry keeps a secondary index on `(engine_adapter,
+runnable_ref)` (opaque ref matched as an identity key, never parsed) holding
+every Module on that pair, because the same ref can exist in several workspaces.
 
 Construction is dependency-injected: the loader takes a `db` module, an
 `AdapterFactory`, and a `provider_factory` callable so it is unit-testable with
@@ -69,7 +70,7 @@ class AgentRegistry:
 
         self._by_id: dict[int, ModuleAgent] = {}
         self._by_name: dict[str, ModuleAgent] = {}
-        self._by_runnable: dict[tuple[str, str], ModuleAgent] = {}
+        self._by_runnable: dict[tuple[str, str], list[ModuleAgent]] = {}
 
     # ----- loading -------------------------------------------------------- #
     def load(self, rows: list[dict] | None = None) -> int:
@@ -85,7 +86,7 @@ class AgentRegistry:
 
         by_id: dict[int, ModuleAgent] = {}
         by_name: dict[str, ModuleAgent] = {}
-        by_runnable: dict[tuple[str, str], ModuleAgent] = {}
+        by_runnable: dict[tuple[str, str], list[ModuleAgent]] = {}
 
         for row in rows:
             agent = self._build_agent(row)
@@ -93,7 +94,9 @@ class AgentRegistry:
                 continue
             by_id[agent.module_id] = agent
             by_name[agent.name] = agent
-            by_runnable[(agent.engine_adapter_name, agent.runnable_ref)] = agent
+            by_runnable.setdefault(
+                (agent.engine_adapter_name, agent.runnable_ref), []
+            ).append(agent)
 
         # Atomic swap — readers never see a partial set.
         self._by_id, self._by_name, self._by_runnable = by_id, by_name, by_runnable
@@ -130,8 +133,27 @@ class AgentRegistry:
     def get_by_module_id(self, module_id: int) -> ModuleAgent | None:
         return self._by_id.get(module_id)
 
-    def get_by_runnable(self, engine_adapter: str, runnable_ref: str) -> ModuleAgent | None:
-        return self._by_runnable.get((engine_adapter, runnable_ref))
+    def get_by_runnable(
+        self, engine_adapter: str, runnable_ref: str, workspace: str | None = None
+    ) -> ModuleAgent | None:
+        """The one Module this runnable belongs to, or None.
+
+        None covers both "nobody owns it" and "more than one Module could": a
+        failure handed to the wrong agent gets a fix written for the wrong
+        script, which is worse than one left unrouted.
+        """
+        owners = self._by_runnable.get((engine_adapter, runnable_ref), [])
+        if workspace is not None:
+            owners = [
+                a for a in owners if a.adapter.workspace in (None, workspace)
+            ]
+        if len(owners) > 1:
+            log.warning(
+                "[registry] %d modules match %s %r (workspace=%r) — leaving it unrouted",
+                len(owners), engine_adapter, runnable_ref, workspace,
+            )
+            return None
+        return owners[0] if owners else None
 
     def get_by_name(self, name: str) -> ModuleAgent | None:
         return self._by_name.get(name)

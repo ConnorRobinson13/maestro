@@ -155,6 +155,10 @@ class WindmillAdapter(EngineAdapter):
     # internal helpers
     # ----------------------------------------------------------------------- #
     @property
+    def workspace(self) -> str:
+        return self._cfg.workspace
+
+    @property
     def _w(self) -> str:
         return f"/w/{self._cfg.workspace}"
 
@@ -236,6 +240,7 @@ class WindmillAdapter(EngineAdapter):
                     error=self._job_error(job) or "job failed",
                     occurred_at=job.get("started_at"),
                     engine_meta={"job_kind": job.get("job_kind")},
+                    workspace=self._cfg.workspace,
                 )
             )
             started = job.get("started_at")

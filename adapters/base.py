@@ -215,6 +215,10 @@ class FailureEvent:
     `occurred_at` is the engine's own clock for when the run failed, in the
     same ISO-8601 form as the poll cursor: the host stores it and seeds the
     cursor from `MAX(occurred_at)` on restart, so the two must be comparable.
+
+    `workspace` is where in the engine the run happened. The same `runnable_ref`
+    may exist in several workspaces, so it is part of the failure's identity.
+    None means the source did not say.
     """
 
     runnable_ref: str
@@ -222,6 +226,7 @@ class FailureEvent:
     error: str
     occurred_at: str | None = None   # ISO-8601, see the module docstring
     engine_meta: dict[str, Any] = field(default_factory=dict)
+    workspace: str | None = None
 
 
 @dataclass
@@ -295,6 +300,16 @@ class EngineAdapter(ABC):  # noqa: B024 — capability-based degradation: method
     #: `Capability.WATCH_PUSH`. Adapters whose engine cannot push leave this
     #: False; the runtime then runs poll-only (DESIGN.md §4.1).
     supports_push: bool = False
+
+    @property
+    def workspace(self) -> str | None:
+        """The engine workspace this adapter talks to, or None.
+
+        A `runnable_ref` is only unique inside one, so the host needs it to tell
+        two Modules on the same ref apart. None means the engine has no such
+        partition, and a Module on it matches a failure from any workspace.
+        """
+        return None
 
     # -- Watch (poll path) --------------------------------------------------- #
     async def poll_failures(self) -> list[FailureEvent]:

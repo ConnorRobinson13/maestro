@@ -246,7 +246,7 @@ class FakeFq:
     def replay_failure(self, id: int) -> dict | None:
         return self.replay_result
 
-    def max_stored_occurred_at(self, engine: str) -> str | None:
+    def max_stored_occurred_at(self, engine: str, *, workspace=None) -> str | None:
         return None
 
     def claim_due_failures(self, limit: int = 10) -> list[dict]:
@@ -525,7 +525,7 @@ class FakeRegistry:
     def get_by_module_id(self, mid):
         return self._by_id.get(mid)
 
-    def get_by_runnable(self, engine, ref):
+    def get_by_runnable(self, engine, ref, workspace=None):
         return self._by_runnable.get((engine, ref))
 
     def get_by_name(self, name):

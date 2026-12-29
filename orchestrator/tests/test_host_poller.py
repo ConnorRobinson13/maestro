@@ -94,7 +94,7 @@ class FakePollDb:
         )
         return {"id": self._counter, "engine": engine, "job_id": job_id}
 
-    def max_stored_occurred_at(self, engine: str) -> str | None:
+    def max_stored_occurred_at(self, engine: str, *, workspace=None) -> str | None:
         return self._cursor
 
 
@@ -175,7 +175,7 @@ class FakeRegistry:
     def get_by_module_id(self, module_id):
         return self._agents.get(module_id)
 
-    def get_by_runnable(self, engine_adapter, runnable_ref):
+    def get_by_runnable(self, engine_adapter, runnable_ref, workspace=None):
         return self._by_runnable.get((engine_adapter, runnable_ref))
 
     def get_by_name(self, name):
@@ -551,6 +551,23 @@ class TestCursorSeeding:
         assert len(adapter.seeded_cursors) == 1, (
             "seed_cursor must only be called once per adapter across ticks"
         )
+
+    async def test_the_cursor_is_asked_for_by_workspace(self):
+        """#4: seeded engine-wide, a quiet workspace started past failures it
+        had not reported yet."""
+        asked = []
+
+        class Db(FakePollDb):
+            def max_stored_occurred_at(self, engine, *, workspace=None):
+                asked.append((engine, workspace))
+
+        class InWorkspace(FakeAdapter):
+            workspace = "ws-a"
+
+        agent = FakeAgent(1, "windmill", "u/test/script", InWorkspace(events=[]))
+        await poll_once(FakeRegistry([agent]), db=Db(), seeded=set())
+
+        assert asked == [("windmill", "ws-a")]
 
     async def test_no_seed_cursor_without_db(self):
         """With db=None, seed_cursor is never called."""

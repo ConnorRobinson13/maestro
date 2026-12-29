@@ -1720,7 +1720,7 @@ class TestRouting:
             def get_by_module_id(self, module_id):
                 return self._by_id.get(module_id)
 
-            def get_by_runnable(self, engine_adapter, runnable_ref):
+            def get_by_runnable(self, engine_adapter, runnable_ref, workspace=None):
                 return self._by_runnable.get((engine_adapter, runnable_ref))
 
             def get_by_name(self, name):
