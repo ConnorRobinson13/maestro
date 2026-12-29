@@ -34,6 +34,7 @@ logical change per PR (a change spanning backend + cockpit is still one PR).
 
 ```bash
 pytest -m "not integration"   # unit tests; integration tests need a live Postgres
+pytest -m integration         # with DATABASE_URL set, after python -m maestro.migrate
 ruff check .                  # lint — blocking
 ```
 

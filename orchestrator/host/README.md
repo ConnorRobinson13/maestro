@@ -13,33 +13,19 @@ Entrypoint: `uvicorn orchestrator.host.main:app --host 0.0.0.0 --port 8002`
   a per-Module `ComputeProvider`, and the `maestro.db` helpers.
 - **Watch — push (primary):** `POST /module/failure` receives the engine's
   error-handler payload, normalises it to a `FailureEvent`, routes it by Module
-  identity, runs Watch→Diagnose→Propose, and **stops before Apply**.
+  identity and queues it. The drainer then runs Watch→Diagnose→Propose.
 - **Watch — poll (backstop, always on):** `Poller` polls each distinct adapter's
   `poll_failures()` on the host clock and routes through the SAME surface. The
   agent never learns which path delivered an event.
-- Enforces the governance gate at the approval boundary: the ONLY path that
-  writes to an engine is `POST /proposals/{id}/approve`, which calls
-  `agent.apply(artifact, approved=True)`. Nothing else can trigger a write.
+- Enforces the governance gate. An engine write happens in two cases: an operator
+  approves a proposal, or a green-impact fix is drafted on a green Module, which
+  applies without asking. Everything else waits or is blocked. Rollback is
+  operator-only.
 
-## API contract (§7 — the core↔frontend boundary)
+## API
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET  | `/health` | liveness + loaded-agent count + the DB's schema version (`ok:false` on a mismatch) |
-| POST | `/module/failure` | **Watch push webhook** — engine error handler posts here |
-| GET  | `/modules` | list Modules + per-Module status (green/yellow/red/offline) |
-| GET  | `/modules/{id}` | Module detail + recent events + recent proposals |
-| GET  | `/modules/{id}/events` | timeline (filter `?kind=`, `?limit=`) |
-| GET  | `/modules/{id}/proposals` | proposals (filter `?status=`, `?limit=`) |
-| POST | `/modules/{id}/converse` | natural-language entry `{message, allow_invoke}` |
-| GET  | `/proposals/{id}` | single proposal (includes full `new_content`) |
-| POST | `/proposals/{id}/approve` | **the gate** — approve → Apply (`approved=True`) |
-| POST | `/proposals/{id}/reject` | reject — marks rejected, writes nothing |
-| POST | `/proposals/{id}/rollback` | one-action rollback of an applied proposal |
-| POST | `/admin/reload` | rebuild the registry (Module added/removed) |
-| WS   | `/ws` | live deltas (`failure_handled`, `proposal_applied`, …) |
-
-Proposal apply outcomes: `applied | queued | blocked | conflict | failed`.
+Every endpoint, its auth and the live events are in [`CONTRACT.md`](./CONTRACT.md).
+A test keeps that file and `openapi.json` in step with the code.
 
 ## Module layout
 

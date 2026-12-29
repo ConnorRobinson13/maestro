@@ -9,7 +9,7 @@
 
 ## Where we are
 
-**v0.1.0 is tagged and the thesis is proven live.** A real Windmill failure flows through the durable
+**v1.0.0 is released (2026-08-05) and the thesis is proven live.** A real Windmill failure flows through the durable
 queue to a diagnosis by a local LLM, becomes a diff + rationale + confidence + impact classification,
 and — on a green-zoned Module — auto-applies to live Windmill and rolls back, all operated from the
 cockpit. U-06 is the recorded proof ([`docs/U06_PROOF.md`](./docs/U06_PROOF.md)): 37s end-to-end, the fix
