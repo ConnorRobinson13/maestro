@@ -28,6 +28,7 @@ Module's memory.
 
 from __future__ import annotations
 
+import asyncio
 import difflib
 import json
 import logging
@@ -458,7 +459,7 @@ class ModuleAgent:
         """
         history = await self._safe_history(limit=10, failures_only=True)
         source = await self._safe_source()
-        recalled = self._recall(event.error)  # prior similar failures + fixes
+        recalled = await asyncio.to_thread(self._recall, event.error)  # prior failures + fixes
 
         prompt = diagnose_prompt(
             runnable_ref=self.runnable_ref,
@@ -469,7 +470,8 @@ class ModuleAgent:
             global_context=self._global_context(),
         )
         diag_tier = self._tier("diagnose")
-        result = self.compute.complete(
+        result = await asyncio.to_thread(
+            self.compute.complete,
             system=self.persona,
             user=prompt.text,
             tier=diag_tier,
@@ -499,7 +501,8 @@ class ModuleAgent:
             },
             summary=diag.summary,
         )
-        self._remember(
+        await asyncio.to_thread(
+            self._remember,
             kind="episode",
             content=(
                 f"FAILURE: {event.error}\n"
@@ -526,7 +529,7 @@ class ModuleAgent:
         Uses the CHEAP tier (hot path, §4.2).
         """
         history = await self._safe_history(limit=5)
-        recalled = self._recall(message)
+        recalled = await asyncio.to_thread(self._recall, message)
         prompt = converse_prompt(
             runnable_ref=self.runnable_ref,
             message=message,
@@ -535,7 +538,8 @@ class ModuleAgent:
             global_context=self._global_context(),
         )
         conv_tier = self._tier("converse")
-        result = self.compute.complete(
+        result = await asyncio.to_thread(
+            self.compute.complete,
             system=self.persona,
             user=prompt.text,
             tier=conv_tier,
@@ -601,7 +605,7 @@ class ModuleAgent:
         base_version = source.version if source else None
         current = source.content if source else ""
 
-        new_content = self._draft_fixed_source(diagnosis, source)
+        new_content = await self._draft_fixed_source(diagnosis, source)
         diff = _unified_diff(current, new_content, self.runnable_ref) if source else ""
         rationale = (
             f"{diagnosis.summary}\n\nRoot cause: {diagnosis.root_cause}\n\n"
@@ -896,7 +900,8 @@ class ModuleAgent:
         # Memory is deliberately OUTSIDE the unit of work: it embeds (a network
         # call to the model host) and it is advisory, so it must neither hold
         # the transaction open nor be able to fail the Apply record.
-        self._remember(
+        await asyncio.to_thread(
+            self._remember,
             kind="decision",
             content=f"APPLIED fix (proposal {artifact.proposal_id}) — {artifact.rationale[:300]}",
         )
@@ -1430,7 +1435,7 @@ class ModuleAgent:
     # ===================================================================== #
     # internal: the drafting LLM call (rendering lives in agents/prompts.py)
     # ===================================================================== #
-    def _draft_fixed_source(self, diagnosis: Diagnosis, source: Source | None) -> str:
+    async def _draft_fixed_source(self, diagnosis: Diagnosis, source: Source | None) -> str:
         """Turn a diagnosis into a full proposed source (what write_source gets).
 
         Uses the STRONG/coder tier. If there is no source to edit (no
@@ -1446,8 +1451,9 @@ class ModuleAgent:
             global_context=self._global_context(),
         )
         propose_tier = self._tier("propose")
-        result = self.compute.complete(
-            system=self.persona, user=prompt.text, tier=propose_tier, max_tokens=2000
+        result = await asyncio.to_thread(
+            self.compute.complete,
+            system=self.persona, user=prompt.text, tier=propose_tier, max_tokens=2000,
         )
         # Propose persists a proposal, not a timeline event — so its LLM call has
         # no natural event to ride. Record it on a dedicated telemetry event so

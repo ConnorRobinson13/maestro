@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped as a duplicate. Needs migration `015`. (#5)
 - **A dead-lettered failure stores its real attempt count.** It was one short.
   Replaying a failure that is not dead or waiting to retry now returns a 409. (#6)
+- **A slow model no longer freezes the host.** Model and embedding calls run off
+  the event loop, so the cockpit and the other workers keep going. (#7)
 
 ### Removed
 
