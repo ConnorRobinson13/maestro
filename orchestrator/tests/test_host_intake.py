@@ -1,4 +1,4 @@
-"""Tests for orchestrator/host/normalize.py.
+"""Tests for orchestrator/host/intake.py.
 
 Covers: from_webhook() field aliases, error extraction, module_id passthrough,
 MalformedFailure on bad input.  No I/O — pure unit tests.
@@ -6,9 +6,13 @@ MalformedFailure on bad input.  No I/O — pure unit tests.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from orchestrator.host.normalize import (
+from adapters.base import FailureEvent
+from orchestrator.host.intake import (
+    FailureIntake,
     MalformedFailure,
     NormalizedFailure,
     _extract_error,
@@ -297,3 +301,92 @@ class TestMalformedModuleId:
         """Regression guard: an integer 7 must still work."""
         result = from_webhook({"path": "u/test/script", "job_id": "j", "module_id": 7})
         assert result.module_id == 7
+
+
+# ============================================================================ #
+# FailureIntake — both ways in, one way on
+# ============================================================================ #
+
+
+class MemoryQueue:
+    """Keeps rows the way the real queue does: deduplicated, JSON in and out."""
+
+    def __init__(self):
+        self.rows: list[dict] = []
+
+    def enqueue_failure(self, **row):
+        if any(r["job_id"] == row["job_id"] for r in self.rows):
+            return None
+        row["raw_payload"] = json.loads(json.dumps(row["raw_payload"]))
+        self.rows.append({"id": len(self.rows) + 1, **row})
+        return self.rows[-1]
+
+
+class OwnerOfEverything:
+    module_id = 7
+
+    def __init__(self):
+        self.handled = []
+
+    async def handle_failure(self, event):
+        self.handled.append(event)
+        return {"ok": True}
+
+    def get_by_module_id(self, module_id):
+        return self if module_id == 7 else None
+
+    def get_by_runnable(self, engine, ref, workspace=None):
+        return self if ref == "u/test/s" else None
+
+
+class TestFailureIntake:
+    pytestmark = pytest.mark.asyncio
+
+    async def test_push_and_poll_store_the_same_failure_once(self):
+        queue, agent = MemoryQueue(), OwnerOfEverything()
+        intake = FailureIntake(agent, queue)
+
+        pushed = await intake.receive_push({"path": "u/test/s", "job_id": "j1"})
+        polled = await intake.receive_polled(
+            FailureEvent(runnable_ref="u/test/s", job_id="j1", error="e"), "windmill"
+        )
+
+        assert pushed.queued and pushed.row_id == 1
+        assert polled is False
+        assert [r["module_id"] for r in queue.rows] == [7]
+
+    async def test_the_agent_gets_back_what_was_received(self):
+        queue, agent = MemoryQueue(), OwnerOfEverything()
+        intake = FailureIntake(agent, queue)
+        event = FailureEvent(
+            runnable_ref="u/test/s", job_id="j1", error="boom",
+            occurred_at="2026-01-01T00:00:00Z", engine_meta={"a": 1}, workspace="ws",
+        )
+
+        await intake.receive_polled(event, "windmill")
+        assert await intake.handle(queue.rows[0]) == {"ok": True}
+
+        assert agent.handled == [event]
+
+    async def test_an_unowned_failure_is_stored_and_handling_it_does_nothing(self):
+        queue, agent = MemoryQueue(), OwnerOfEverything()
+        intake = FailureIntake(agent, queue)
+
+        assert (await intake.receive_push({"path": "u/nobody", "job_id": "j"})).queued
+
+        assert queue.rows[0]["module_id"] is None
+        assert await intake.handle(queue.rows[0]) is None
+
+    async def test_a_module_id_nobody_answers_to_is_not_stored(self):
+        """It comes from the body, which anyone holding the secret can write."""
+        queue = MemoryQueue()
+
+        await FailureIntake(OwnerOfEverything(), queue).receive_push(
+            {"path": "u/nobody", "job_id": "j", "module_id": 999}
+        )
+
+        assert queue.rows[0]["module_id"] is None
+
+    async def test_a_body_that_is_not_an_object_is_malformed(self):
+        with pytest.raises(MalformedFailure):
+            await FailureIntake(OwnerOfEverything(), MemoryQueue()).receive_push([1, 2])

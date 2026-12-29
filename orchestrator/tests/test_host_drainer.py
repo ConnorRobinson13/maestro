@@ -1,7 +1,7 @@
 """Tests for orchestrator/host/drainer.py — the durable failure-queue drainer.
 
 Covers (Step 3.5):
-- drain_once success path: claims row, calls route_and_handle, marks handled, broadcasts
+- drain_once success path: claims row, calls FailureIntake.handle, marks handled, broadcasts
 - drain_once unrouted (None result): marks handled, no broadcast
 - drain_once retry/backoff: handler raises, attempts < max → reschedule with correct formula
 - One-row failure does NOT abort the rest of the batch
@@ -21,6 +21,7 @@ import pytest
 from adapters.base import FailureEvent
 from orchestrator.host.drainer import Drainer, _backoff_seconds
 from orchestrator.host.events import EventHub
+from orchestrator.host.intake import FailureIntake
 
 # ============================================================================ #
 # Fakes
@@ -174,7 +175,7 @@ def _make_drainer(
     interval_s: float = 0.01,
 ) -> Drainer:
     return Drainer(
-        registry=registry or FakeDrainerRegistry([]),
+        intake=FailureIntake(registry or FakeDrainerRegistry([]), fq),
         db=fq,
         hub=hub or EventHub(),
         workers=workers,
@@ -225,7 +226,7 @@ class TestDrainOnceSuccess:
         assert count == 1
 
     async def test_marks_handled_on_success(self):
-        """Successful route_and_handle → mark_handled called with the row id."""
+        """Successful FailureIntake.handle → mark_handled called with the row id."""
         row = _make_row(id=42)
         fq = FakeDrainerFq(rows=[row])
         agent = FakeHandlerAgent(module_id=1)
@@ -268,7 +269,7 @@ class TestDrainOnceSuccess:
         fq = FakeDrainerFq(rows=[row])
         hub = EventHub()
         q = hub.subscribe()
-        # Empty registry → NoRouteError → route_and_handle returns None
+        # Empty registry → NoRouteError → FailureIntake.handle returns None
         drainer = _make_drainer(fq, FakeDrainerRegistry([]), hub)
 
         await drainer.drain_once()
