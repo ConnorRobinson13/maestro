@@ -41,7 +41,7 @@ default-open (warn-once) when their env var is unset.
 | POST | `/proposals/{proposal_id}/reject` | OperatorAuth | reject — marks rejected, writes nothing to the engine |
 | POST | `/proposals/{proposal_id}/reopen` | OperatorAuth | undo-reject (U-15) — rejected→pending only (409 otherwise); writes nothing to the engine (a revived stale proposal still conflicts at the apply gate's `base_version` anchor) |
 | POST | `/proposals/{proposal_id}/rollback` | OperatorAuth | one-action rollback of an applied proposal (`?force=`; `force=true` also requires `?confirm=<proposal_id>` — 400 otherwise) |
-| POST | `/modules/{module_id}/converse` | OperatorAuth | natural-language entry `{message, allow_invoke}` — invokes LLM compute |
+| POST | `/modules/{module_id}/converse` | OperatorAuth | natural-language entry `{message, allow_invoke}` — invokes LLM compute. With `allow_invoke` the runnable is run once first, with the JSON object in the message as its arguments; `invoked` is that run, `not_invoked` says why it did not start |
 | GET  | `/global-context` | none | the operator-authored fleet-wide context blob + its `max_chars` cap (U-20b). **World-readable** like the other cockpit reads — never author secrets into it (secrets are handle-referenced, DESIGN §8) |
 | PUT  | `/global-context` | OperatorAuth | replace the global context (whole-blob `{content}`; 422 past `max_chars`) — injected nonce-fenced into every agent's diagnose/propose/converse prompt |
 | POST | `/admin/reload` | OperatorAuth | rebuild the registry (Module added/removed) |

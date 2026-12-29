@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A webhook body that is not a JSON object gets a 422.** It used to be a 500. (#10)
 - **Overlapping changes to Modules can no longer leave agents out of date.** A slow
   reload could finish after a newer one and put the old settings back. (#13)
+- **Allow invoke runs the script.** The chat switch did nothing. Now the next message
+  runs the script once, with any JSON in it as arguments, and the agent replies about
+  the result. It turns itself off after each message. (#29)
 - **Onboarding no longer offers flows.** Maestro can only read and write scripts, so
   a flow's agent reported it as gone. (#28)
 - **The board says when a Module has a proposal waiting.** The link to it was

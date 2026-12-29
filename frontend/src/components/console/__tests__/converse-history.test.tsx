@@ -216,7 +216,7 @@ describe("sanitized rich formatting", () => {
 describe("inline invoke governance", () => {
   it("an invoked turn shows the marker with its governance zone", async () => {
     await openModuleScreen();
-    converse.mockResolvedValue(converseResult({ reply: "Ran it.", invoked: { run_id: "j_9" }, zone: "green" }));
+    converse.mockResolvedValue(converseResult({ reply: "Ran it.", invoked: { run_id: "j_9", success: true, error: null }, zone: "green" }));
     // Opt the turn into invoking first.
     fireEvent.click(screen.getByText("Allow invoke"));
     sendMessage("run it");

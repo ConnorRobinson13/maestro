@@ -1352,6 +1352,81 @@ class TestReadOnlyVerbs:
 
 
 # ============================================================================ #
+# 6b. converse() with the switch on — one run, then a reply about it (#29)
+# ============================================================================ #
+
+class TestConverseRuns:
+    pytestmark = pytest.mark.asyncio
+
+    def _agent(self, invoke=None):
+        agent, adapter, compute, db = make_agent()
+        ran = []
+
+        async def record(runnable, args):
+            ran.append(args)
+            if invoke:
+                return invoke()
+            return RunRecord(id="j9", runnable_ref=runnable.ref, success=True, result={"rows": 41})
+
+        adapter.invoke = record
+        prompts = []
+
+        async def ask(verb, prompt, **kw):
+            prompts.append(prompt.text)
+            return "done"
+
+        agent.model.ask = ask
+        return agent, ran, prompts, db
+
+    async def test_off_never_runs_whatever_the_message_says(self):
+        agent, ran, _, _ = self._agent()
+        out = await agent.converse('run it now with {"a": 1}')
+        assert ran == []
+        assert (out["invoked"], out["not_invoked"]) == (None, None)
+
+    async def test_on_runs_once_and_the_reply_is_about_the_result(self):
+        agent, ran, prompts, db = self._agent()
+        out = await agent.converse('Run it for March {"month": 3}', allow_invoke=True)
+        assert ran == [{"month": 3}]
+        assert out["invoked"] == {"run_id": "j9", "success": True, "error": None}
+        assert '"rows": 41' in prompts[0] and "<<<RUN:" in prompts[0]
+        assert db.calls_to("append_event")[0]["payload"]["invoked"] is True
+
+    async def test_no_json_runs_without_arguments(self):
+        agent, ran, _, _ = self._agent()
+        await agent.converse("run it", allow_invoke=True)
+        assert ran == [{}]
+
+    @pytest.mark.parametrize("message", ["run {month: 3}", 'run {"a": 1', '{"a": 1} or {"a": 2}'])
+    async def test_unclear_arguments_do_not_run(self, message):
+        agent, ran, _, _ = self._agent()
+        out = await agent.converse(message, allow_invoke=True)
+        assert ran == [] and out["invoked"] is None and out["not_invoked"]
+
+    async def test_an_engine_that_stops_answering_is_reported_not_raised(self):
+        def hang():
+            raise TimeoutError("token abc123")
+
+        agent, _, prompts, _ = self._agent(hang)
+        out = await agent.converse("run it", allow_invoke=True)
+        assert out["invoked"]["success"] is None
+        assert "may still be running" in out["invoked"]["error"]
+        assert "abc123" not in prompts[0] + str(out)
+
+    async def test_a_silent_model_does_not_hide_the_run(self):
+        agent, _, _, _ = self._agent()
+
+        async def down(*a, **kw):
+            raise RuntimeError("model down")
+
+        agent.model.ask = down
+        out = await agent.converse("run it", allow_invoke=True)
+        assert out["invoked"]["run_id"] == "j9" and '"rows": 41' in out["reply"]
+        with pytest.raises(RuntimeError):
+            await agent.converse("just a question")
+
+
+# ============================================================================ #
 # 7. invoke() — Green verb, degrades if unsupported
 # ============================================================================ #
 
