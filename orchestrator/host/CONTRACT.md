@@ -25,7 +25,7 @@ default-open (warn-once) when their env var is unset.
 | GET  | `/metrics` | none | Prometheus text-format scrape (HTTP request counter + failure-queue depth / events / LLM cost gauges) — U-24 |
 | POST | `/module/failure` | WebhookAuth | Watch push webhook — engine error handler posts here; enqueues to the failure queue |
 | GET  | `/dlq` | OperatorAuth | list dead-lettered failure-queue rows |
-| POST | `/dlq/{failure_id}/replay` | OperatorAuth | reset a dead/failed row to pending for re-drain |
+| POST | `/dlq/{failure_id}/replay` | OperatorAuth | reset a dead/failed row to pending for re-drain (409 for any other status) |
 | GET  | `/runnables` | OperatorAuth | list discoverable runnables in an engine workspace (`?engine=`, `?workspace=`) — onboarding discovery (U-13a) |
 | GET  | `/modules` | none | list Modules + derived status (green/yellow/red/offline); `?archived=true` returns the archived Modules instead of the active ones |
 | POST | `/modules` | OperatorAuth | create a Module (engine, `engine_workspace`, runnable ref, composer auto-assign, zone) — validates the ref against live discovery (422 on miss), registers the agent live via the reload path |

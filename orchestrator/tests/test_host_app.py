@@ -32,6 +32,7 @@ from adapters.base import (
 )
 from maestro import schema_guard
 from maestro.db import PROPOSAL_STATUSES
+from maestro.db.failure_queue import NotReplayable
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
 from orchestrator.agents.impact import (
     UNASSESSABLE_EMPTY_DIFF,
@@ -217,7 +218,7 @@ class FakeFq:
         self._counter = 0
         self.enqueue_calls: list[dict] = []
         self.list_dead_result: list[dict] = []
-        self.replay_result: dict | None = None
+        self.replay_result: dict | Exception | None = None
 
     def enqueue_failure(
         self,
@@ -244,6 +245,8 @@ class FakeFq:
         return self.list_dead_result[:limit]
 
     def replay_failure(self, id: int) -> dict | None:
+        if isinstance(self.replay_result, Exception):
+            raise self.replay_result
         return self.replay_result
 
     def max_stored_occurred_at(self, engine: str, *, workspace=None) -> str | None:
@@ -258,7 +261,7 @@ class FakeFq:
     def reschedule_failure(self, id, *, attempts, next_attempt_at, last_error) -> bool:
         return True
 
-    def mark_dead(self, id: int, *, last_error: str) -> bool:
+    def mark_dead(self, id: int, *, attempts: int, last_error: str) -> bool:
         return True
 
     def reclaim_processing(self) -> int:
@@ -3281,6 +3284,16 @@ class TestDlqEndpoints:
         assert r.status_code == 404, (
             f"Replay of non-existent failure must return 404, got {r.status_code}"
         )
+
+    def test_replaying_a_failure_that_is_not_stuck_is_409(self):
+        fq = FakeFq()
+        fq.replay_result = NotReplayable(5, "handled")
+        client, _, _ = _build_app(agents=[], fq=fq)
+
+        r = client.post("/dlq/5/replay")
+
+        assert r.status_code == 409
+        assert "handled" in r.json()["detail"]
 
     def test_replay_response_omits_raw_payload(self):
         """POST /dlq/{id}/replay response must not include raw_payload."""

@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failure, it is stored unrouted. (#4)
 - **Failures without a job id are all kept.** Every one after the first used to be
   dropped as a duplicate. Needs migration `015`. (#5)
+- **A dead-lettered failure stores its real attempt count.** It was one short.
+  Replaying a failure that is not dead or waiting to retry now returns a 409. (#6)
 
 ### Removed
 

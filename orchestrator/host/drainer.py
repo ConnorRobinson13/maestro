@@ -240,7 +240,9 @@ class Drainer:
         )
         if attempts >= self._max_attempts:
             # FIX F: bool return from mark_dead — False = already reclaimed; log + skip.
-            dead = await self._run_db(self._db.mark_dead, row_id, last_error=last_error)
+            dead = await self._run_db(
+                self._db.mark_dead, row_id, attempts=attempts, last_error=last_error
+            )
             if dead is False:
                 log.debug("[drainer] mark_dead row %s was already reclaimed — skipping", row_id)
                 return

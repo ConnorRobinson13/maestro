@@ -52,6 +52,59 @@ class TestDeduplication:
         assert second["job_id"] is None
 
 
+def _claim(row_id: int) -> None:
+    """Put our own row in flight. `claim_due_failures` would take other rows with
+    it, and on a shared database those are somebody's."""
+    with transaction() as s:
+        s.execute(
+            "UPDATE maestro.failure_queue SET status = 'processing' WHERE id = %s", (row_id,)
+        )
+
+
+def _stored(row_id: int) -> dict:
+    with transaction() as s:
+        return dict(s.execute(
+            "SELECT * FROM maestro.failure_queue WHERE id = %s", (row_id,)
+        ).fetchone())
+
+
+class TestDeadLettering:
+    def test_a_dead_row_keeps_the_final_attempt_count(self, engine):
+        """#6: it used to stay one behind what the operator was told."""
+        row_id = _enqueue(engine)["id"]
+        _claim(row_id)
+
+        assert fq.mark_dead(row_id, attempts=5, last_error="boom")
+
+        assert _stored(row_id)["attempts"] == 5
+
+    def test_only_a_stuck_row_can_be_replayed(self, engine):
+        row_id = _enqueue(engine)["id"]
+        with pytest.raises(fq.NotReplayable):
+            fq.replay_failure(row_id)  # pending
+
+        _claim(row_id)
+        with pytest.raises(fq.NotReplayable):
+            fq.replay_failure(row_id)  # processing
+
+        fq.mark_handled(row_id)
+        with pytest.raises(fq.NotReplayable):
+            fq.replay_failure(row_id)
+        assert _stored(row_id)["status"] == "handled"
+
+    def test_a_dead_row_replays_from_zero(self, engine):
+        row_id = _enqueue(engine)["id"]
+        _claim(row_id)
+        fq.mark_dead(row_id, attempts=5, last_error="boom")
+
+        row = fq.replay_failure(row_id)
+
+        assert (row["status"], row["attempts"], row["last_error"]) == ("pending", 0, None)
+
+    def test_replaying_an_unknown_id_is_none(self):
+        assert fq.replay_failure(-1) is None
+
+
 class TestTheCursorIsPerWorkspace:
     def test_one_workspace_never_moves_anothers_cursor(self, engine):
         _enqueue(engine, "a", event={"workspace": "ws-a"}, at="2026-01-01T00:00:00+00:00")
