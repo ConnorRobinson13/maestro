@@ -3860,8 +3860,8 @@ class TestCreateModule:
         """An ARCHIVED module keeps its composer name, so auto-assign must still
         treat it as taken — otherwise unarchiving would yield two live agents
         with the same name (registry by_name collision)."""
-        from orchestrator.host.app import _COMPOSER_POOL
-        first = _COMPOSER_POOL[0]
+        from orchestrator.host.fleet import COMPOSERS
+        first = COMPOSERS[0]
         archived = _make_module_row(module_id=1, name="shelved", composer=first, ref="u/x/1")
         archived["archived_at"] = "2026-07-19T00:00:00+00:00"
         client, _, _ = _build_app(agents=[], module_rows=[archived])
@@ -3871,10 +3871,10 @@ class TestCreateModule:
 
     def test_create_module_composer_fallback_when_pool_exhausted(self):
         """Every pool name taken → graceful 'Composer #N' fallback."""
-        from orchestrator.host.app import _COMPOSER_POOL
+        from orchestrator.host.fleet import COMPOSERS
         rows = [
             _make_module_row(module_id=i + 1, name=f"mod-{i}", composer=c, ref=f"u/x/{i}")
-            for i, c in enumerate(_COMPOSER_POOL)
+            for i, c in enumerate(COMPOSERS)
         ]
         client, _, _ = _build_app(agents=[], module_rows=rows)
         r = self._post(client)

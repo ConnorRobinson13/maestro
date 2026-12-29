@@ -54,6 +54,7 @@ orchestrator/host/
   poller.py     # Poller — asks each adapter for new failures
   drainer.py    # Drainer — claims queued failures and has them handled
   serialize.py  # dataclasses/rows → §7 JSON wire shapes
+  fleet.py      # Fleet — create, change, archive, restore, reload, discover
   events.py     # EventHub — in-process pub/sub for the WS stream
 ```
 

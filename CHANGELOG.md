@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rejection during an apply, gets a 409. An apply that lost the race no longer
   overwrites the one that landed, which made it impossible to roll back. (#9)
 - **A webhook body that is not a JSON object gets a 422.** It used to be a 500. (#10)
+- **Overlapping changes to Modules can no longer leave agents out of date.** A slow
+  reload could finish after a newer one and put the old settings back. (#13)
 
 ### Removed
 
