@@ -385,8 +385,15 @@ def replay_failure(id: int, *, session: Session | None = None) -> dict | None:
 # ── poll cursor ───────────────────────────────────────────────────────────────
 
 
-def max_stored_occurred_at(engine: str, *, session: Session | None = None) -> str | None:
+def max_stored_occurred_at(
+    engine: str, *, workspace: str | None = None, session: Session | None = None
+) -> str | None:
     """Return ISO-8601 of the latest occurred_at stored for `engine`.
+
+    Give a `workspace` to count only its failures. Each workspace is polled with
+    its own cursor, so seeding one from another's newest failure would skip
+    whatever it had not reported yet. Rows that do not name a workspace are left
+    out: the cursor may then start too early, never too late.
 
     The poll backstop uses this as a persistent cursor across host restarts:
     after a restart it fetches engine jobs newer than this timestamp to avoid
@@ -411,8 +418,15 @@ def max_stored_occurred_at(engine: str, *, session: Session | None = None) -> st
             SELECT MAX(occurred_at) AS max_ts
             FROM maestro.failure_queue
             WHERE engine = %s
+              AND (
+                %s::text IS NULL
+                OR COALESCE(
+                     raw_payload #>> '{event,workspace}',
+                     raw_payload #>> '{event,engine_meta,workspace_id}'
+                   ) = %s
+              )
             """,
-            (engine,),
+            (engine, workspace, workspace),
         ).fetchone()
         if row and row["max_ts"] is not None:
             return row["max_ts"].isoformat()

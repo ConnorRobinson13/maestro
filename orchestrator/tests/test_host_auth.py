@@ -56,7 +56,7 @@ class _FakeFq:
                 "job_id": "j", "status": "pending", "attempts": 0, "last_error": None,
                 "next_attempt_at": None, "created_at": None, "updated_at": None}
 
-    def max_stored_occurred_at(self, engine):
+    def max_stored_occurred_at(self, engine, *, workspace=None):
         return None
 
 
@@ -107,7 +107,7 @@ class _FakeRegistry:
     def reload(self): return 0
     def all(self): return []
     def get_by_module_id(self, mid): return self._converse_agent if mid == 1 else None
-    def get_by_runnable(self, e, r): return None
+    def get_by_runnable(self, e, r, workspace=None): return None
     def get_by_name(self, n): return None
     def __len__(self): return 0
 

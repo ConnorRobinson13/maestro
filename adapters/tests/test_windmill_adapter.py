@@ -376,6 +376,7 @@ async def test_poll_failures_emits_and_advances_cursor():
     assert len(first) == 1
     assert first[0].runnable_ref == "f/demo/hello"
     assert first[0].error == "kaboom"
+    assert first[0].workspace == adapter.workspace
     assert calls["params"][0]["success"] == "false"
 
     # Second poll uses the advanced cursor (last seen started_at) and gets none.

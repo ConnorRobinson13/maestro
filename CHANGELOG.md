@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A stopped Apply is recorded instead of crashing.** The database did not
   accept the `blocked`, `conflict` and `failed` proposal statuses, so approving
   one returned a 500. Run the migrations after upgrading (`014`). (#3)
+- **Failures go to the right agent when workspaces share a path.** Two Modules on
+  the same runnable path in different workspaces are told apart, and each
+  workspace keeps its own poll position. When it is unclear which Module owns a
+  failure, it is stored unrouted. (#4)
 
 ### Removed
 

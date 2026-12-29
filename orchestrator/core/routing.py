@@ -50,7 +50,9 @@ class Registry(Protocol):
     """
 
     def get_by_module_id(self, module_id: int) -> AgentLike | None: ...
-    def get_by_runnable(self, engine_adapter: str, runnable_ref: str) -> AgentLike | None: ...
+    def get_by_runnable(
+        self, engine_adapter: str, runnable_ref: str, workspace: str | None = None
+    ) -> AgentLike | None: ...
     def get_by_name(self, name: str) -> AgentLike | None: ...
 
 
@@ -77,7 +79,9 @@ def resolve_failure(
 
     Resolution order (most-specific first):
       1. explicit `module_id` (the push webhook may already know it)
-      2. (engine_adapter, runnable_ref) identity lookup  <- the data-driven path
+      2. (engine_adapter, runnable_ref, workspace) identity lookup  <- the
+         data-driven path. Without a workspace it resolves only when a single
+         Module is on that ref.
 
     The opaque `runnable_ref` is matched as an exact identity key — never parsed
     or regex-matched (that was the old rules.py model this replaces).
@@ -87,11 +91,13 @@ def resolve_failure(
         if agent:
             return agent
 
-    agent = registry.get_by_runnable(engine_adapter, event.runnable_ref)
+    agent = registry.get_by_runnable(
+        engine_adapter, event.runnable_ref, event.workspace
+    )
     if agent is None:
         raise NoRouteError(
-            f"no Module owns runnable_ref={event.runnable_ref!r} "
-            f"on engine={engine_adapter!r} (not Module-ified)"
+            f"no single Module owns runnable_ref={event.runnable_ref!r} "
+            f"on engine={engine_adapter!r} workspace={event.workspace!r}"
         )
     return agent
 

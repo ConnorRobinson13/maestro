@@ -95,7 +95,7 @@ from orchestrator.host.events import EventHub
 class FakeRegistry:
     def __len__(self): return 0
     def get_by_module_id(self, mid): return None
-    def get_by_runnable(self, e, r): return None
+    def get_by_runnable(self, e, r, workspace=None): return None
     def get_by_name(self, n): return None
     def load(self): return 0
     def reload(self): return 0

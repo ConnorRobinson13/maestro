@@ -95,6 +95,7 @@ def _bound_event(event: FailureEvent) -> FailureEvent:
         error=event.error[:_MAX_ERROR_LEN],
         occurred_at=event.occurred_at,
         engine_meta=event.engine_meta,
+        workspace=event.workspace[:_MAX_ID_LEN] if event.workspace else None,
     )
 
 
@@ -161,12 +162,15 @@ def event_from_payload(raw: dict) -> FailureEvent:
     keys are ignored and missing optional fields fall back to defaults.
     """
     ev = (raw or {}).get("event") or {}
+    meta = ev.get("engine_meta") or {}
     return FailureEvent(
         runnable_ref=str(ev.get("runnable_ref") or ""),
         job_id=str(ev.get("job_id") or ""),
         error=str(ev.get("error") or "job failed"),
         occurred_at=ev.get("occurred_at"),
-        engine_meta=ev.get("engine_meta") or {},
+        engine_meta=meta,
+        # Rows queued before `workspace` was a field kept it in the metadata.
+        workspace=ev.get("workspace") or meta.get("workspace_id"),
     )
 
 
@@ -302,7 +306,9 @@ async def poll_once(
         if db is not None and seeded is not None and id(adapter) not in seeded:
             seeded.add(id(adapter))
             try:
-                cursor = await asyncio.to_thread(db.max_stored_occurred_at, engine)
+                cursor = await asyncio.to_thread(
+                    db.max_stored_occurred_at, engine, workspace=adapter.workspace
+                )
                 adapter.seed_cursor(cursor)
             except Exception as e:  # noqa: BLE001 — seeding is best-effort
                 log.warning("[watch] cursor seed failed for %s: %s", engine, type(e).__name__)

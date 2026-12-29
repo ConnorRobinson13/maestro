@@ -16,10 +16,12 @@ from adapters.base import (
     ApplyResult,
     Capability,
     EngineAdapter,
+    FailureEvent,
     Source,
 )
 from orchestrator.agents.compute import ComputeProvider, ComputeResult, Tier
 from orchestrator.host.adapters import UnknownEngine
+from orchestrator.host.poller import resolve_module_id
 from orchestrator.host.registry import AgentRegistry
 
 # ============================================================================ #
@@ -217,6 +219,64 @@ class TestRegistryLookups:
     def test_get_by_name_correct_agent(self):
         agent = self.registry.get_by_name("Mozart")
         assert agent.module_id == 20
+
+
+class WorkspaceAdapter(FakeAdapter):
+    def __init__(self, workspace: str):
+        self._workspace = workspace
+
+    @property
+    def workspace(self):
+        return self._workspace
+
+
+class TestTheSameRefInTwoWorkspaces:
+    """#4: the last Module loaded used to win, so ws-a's failures were handed to
+    ws-b's agent."""
+
+    REF = "f/shared/sync"
+
+    def _registry(self, *workspaces: str) -> AgentRegistry:
+        class PerWorkspaceFactory:
+            def for_module(self, module):
+                return WorkspaceAdapter(module["engine_workspace"])
+
+        registry = AgentRegistry(
+            db=FakeDb(), adapter_factory=PerWorkspaceFactory(),
+            provider_factory=_provider_factory, embed=_fake_embed,
+        )
+        registry.load([
+            {**_row(i, f"m{i}", ref=self.REF), "engine_workspace": ws}
+            for i, ws in enumerate(workspaces, start=1)
+        ])
+        return registry
+
+    def _resolve(self, registry, workspace):
+        event = FailureEvent(
+            runnable_ref=self.REF, job_id="j", error="e", workspace=workspace
+        )
+        return resolve_module_id(registry, event, engine="windmill")
+
+    def test_each_failure_goes_to_its_own_workspaces_agent(self):
+        registry = self._registry("ws-a", "ws-b")
+
+        assert self._resolve(registry, "ws-a") == 1
+        assert self._resolve(registry, "ws-b") == 2
+
+    def test_without_a_workspace_two_owners_means_unrouted(self):
+        assert self._resolve(self._registry("ws-a", "ws-b"), None) is None
+
+    def test_without_a_workspace_a_single_owner_still_gets_it(self):
+        assert self._resolve(self._registry("ws-a"), None) == 1
+
+    def test_another_workspaces_failure_is_not_the_single_owners(self):
+        assert self._resolve(self._registry("ws-a"), "ws-z") is None
+
+    def test_an_engine_without_workspaces_matches_whatever_the_event_says(self):
+        registry, _ = _make_registry()
+        registry.load([_row(1, "m1", ref=self.REF)])
+
+        assert self._resolve(registry, "ws-a") == 1
 
 
 # ============================================================================ #

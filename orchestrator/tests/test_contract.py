@@ -41,7 +41,7 @@ class _FakeRegistry:
     def get_by_module_id(self, module_id: int):
         return None
 
-    def get_by_runnable(self, engine: str, ref: str):
+    def get_by_runnable(self, engine: str, ref: str, workspace=None):
         return None
 
     def get_by_name(self, name: str):

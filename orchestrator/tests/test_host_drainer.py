@@ -89,7 +89,7 @@ class FakeDrainerFq:
         self.mark_dead_calls.append(dict(id=id, last_error=last_error))
         return self._mark_dead_return
 
-    def max_stored_occurred_at(self, engine: str) -> str | None:
+    def max_stored_occurred_at(self, engine: str, *, workspace=None) -> str | None:
         return None
 
 
@@ -154,7 +154,7 @@ class FakeDrainerRegistry:
     def get_by_module_id(self, mid):
         return self._by_mid.get(mid)
 
-    def get_by_runnable(self, engine, ref):
+    def get_by_runnable(self, engine, ref, workspace=None):
         return self._by_runnable.get((engine, ref))
 
     def get_by_name(self, name):
