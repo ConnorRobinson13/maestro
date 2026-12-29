@@ -77,12 +77,13 @@ from maestro.db.failure_queue import NotReplayable  # noqa: E402
 from orchestrator.agents.prompts import GLOBAL_CONTEXT_MAX_CHARS  # noqa: E402
 from orchestrator.core import proposals as proposal_lifecycle  # noqa: E402
 
+from . import fleet as fleet_mod  # noqa: E402
 from . import metrics as metrics_mod  # noqa: E402
 from . import serialize  # noqa: E402
-from .adapters import UnknownEngine  # noqa: E402
 from .auth import OperatorAuth, WebhookAuth  # noqa: E402
 from .drainer import Drainer  # noqa: E402
 from .events import EventHub  # noqa: E402
+from .fleet import Fleet  # noqa: E402
 from .intake import FailureIntake, MalformedFailure  # noqa: E402
 from .poller import Poller  # noqa: E402
 from .registry import AgentRegistry  # noqa: E402
@@ -194,15 +195,6 @@ class GlobalContextBody(BaseModel):
     content: str = Field(max_length=GLOBAL_CONTEXT_MAX_CHARS)
 
 
-# Auto-assign pool for composer names (POST /modules with no composer_name).
-# Once the pool is exhausted (or every name is taken) we fall back gracefully
-# to "Composer #N". Purely cosmetic — uniqueness is best-effort, not enforced.
-_COMPOSER_POOL: tuple[str, ...] = (
-    "Bach", "Mahler", "Chopin", "Liszt", "Brahms", "Holst",
-    "Verdi", "Ravel", "Elgar", "Haydn", "Sibelius", "Dvorak",
-)
-
-
 # --------------------------------------------------------------------------- #
 # App factory
 # --------------------------------------------------------------------------- #
@@ -231,6 +223,12 @@ def create_app(deps: HostDeps) -> FastAPI:
     )
 
     _intake = FailureIntake(deps.registry, deps.fq, run_db=_db)
+
+    # Every change to the Modules, and to the agents running for them.
+    _fleet = Fleet(
+        db=deps.db, registry=deps.registry, hub=deps.hub, run_db=_db,
+        adapter_factory=deps.adapter_factory,
+    )
 
     # Monotonic timestamp of the last schema read; see _schema_state().
     _schema_read_at = [0.0]
@@ -336,6 +334,19 @@ def create_app(deps: HostDeps) -> FastAPI:
         return JSONResponse(
             {"detail": str(exc)}, status_code=_refusal_status.get(type(exc), 409)
         )
+
+    # The same for a refused change to the fleet.
+    _fleet_status = {
+        fleet_mod.ModuleNotFound: 404,
+        fleet_mod.NameTaken: 409,
+        fleet_mod.InvalidModule: 422,
+        fleet_mod.EngineUnavailable: 502,
+        fleet_mod.DiscoveryUnavailable: 503,
+    }
+
+    @app.exception_handler(fleet_mod.FleetRefused)
+    async def _fleet_refused(_request: Request, exc: fleet_mod.FleetRefused):
+        return JSONResponse({"detail": str(exc)}, status_code=_fleet_status[type(exc)])
 
     # HTTP request counter (U-24). Added AFTER the CORS-safe wrapper so it is the
     # outer of the two: it observes even the converted 500, and never itself
@@ -548,7 +559,7 @@ def create_app(deps: HostDeps) -> FastAPI:
         Archived Modules never carry a live agent (the registry excludes them),
         so their agent_loaded is always False and status derives as offline.
         """
-        def _fleet() -> list[tuple[dict, bool, bool]]:
+        def _board() -> list[tuple[dict, bool, bool]]:
             # One unit of work for the whole board: the listing and every row's
             # pending-proposal probe share a connection and a snapshot, rather
             # than a connection for the list plus one more per Module.
@@ -574,7 +585,7 @@ def create_app(deps: HostDeps) -> FastAPI:
                 agent_loaded=loaded,
                 status=_derive_status(row, loaded, has_pending),
             )
-            for row, loaded, has_pending in await _db(_fleet)
+            for row, loaded, has_pending in await _db(_board)
         ]
 
     @app.get("/modules/{module_id}")
@@ -759,66 +770,6 @@ def create_app(deps: HostDeps) -> FastAPI:
     # ===================================================================== #
     # CONTROL PLANE (U-13a) — runnable discovery + Module creation/config
     # ===================================================================== #
-    def _discovery_adapter(engine: str, workspace: str | None):
-        """Build a caller-owned adapter for an arbitrary engine+workspace.
-
-        Synthesizes a pseudo-module dict for the factory (`secret_handle=None`
-        falls back to the engine's default token env var). Built UNCACHED
-        (`cache=False`) because the workspace comes straight from an untrusted
-        query param — caching those would grow the factory cache (and its open
-        httpx pools) without bound. The caller MUST close it (`_close_adapter`).
-        §4.3: on failure, log/return only the exception TYPE — adapter errors
-        can embed credentials/URLs.
-        """
-        if deps.adapter_factory is None:
-            raise HTTPException(
-                status_code=503,
-                detail="module control plane unavailable — no adapter factory wired",
-            )
-        pseudo = {
-            "engine_adapter": engine,
-            "engine_workspace": workspace,
-            "secret_handle": None,
-            "name": f"<discovery:{engine}>",
-        }
-        try:
-            return deps.adapter_factory.for_module(pseudo, cache=False)
-        except UnknownEngine:
-            raise HTTPException(status_code=422, detail=f"unknown engine {engine!r}") from None
-        except Exception as exc:  # noqa: BLE001 — e.g. unresolved token env var
-            log.warning("[host] could not build discovery adapter: %s", type(exc).__name__)
-            raise HTTPException(
-                status_code=502,
-                detail=f"could not build adapter for engine {engine!r} ({type(exc).__name__})",
-            ) from None
-
-    async def _close_adapter(adapter) -> None:
-        """Best-effort close of a caller-owned (uncached) discovery adapter."""
-        close = getattr(adapter, "aclose", None)
-        if close is None:
-            return
-        try:
-            await close()
-        except Exception as exc:  # noqa: BLE001 — cleanup must never mask the response
-            log.warning("[host] discovery adapter close failed: %s", type(exc).__name__)
-
-    async def _engine_runnables(adapter, engine: str) -> list:
-        """List live runnables, mapping ANY engine/parse failure to a clean 502.
-
-        Deliberately catch-all (not just httpx errors): a proxy or gateway can
-        hand back non-JSON, whose JSONDecodeError embeds the response body —
-        propagating that to the catch-all 500 path would log engine bytes
-        (§4.3). Only the exception TYPE is ever surfaced.
-        """
-        try:
-            return await adapter.list_runnables()
-        except Exception as exc:  # noqa: BLE001 — see docstring
-            log.warning("[host] runnable discovery failed: %s", type(exc).__name__)
-            raise HTTPException(
-                status_code=502,
-                detail=f"engine {engine!r} unreachable ({type(exc).__name__})",
-            ) from None
-
     @app.get("/runnables")
     async def list_runnables(
         engine: str = "windmill",
@@ -826,13 +777,7 @@ def create_app(deps: HostDeps) -> FastAPI:
         _auth: None = Depends(_operator_auth),  # engine credential in play — operator-gated
     ):
         """List discoverable runnables in an engine workspace (onboarding, U-13b)."""
-        engine = engine.lower()
-        adapter = _discovery_adapter(engine, workspace)
-        try:
-            runnables = await _engine_runnables(adapter, engine)
-        finally:
-            await _close_adapter(adapter)
-        return [serialize.runnable_row(r) for r in runnables]
+        return [serialize.runnable_row(r) for r in await _fleet.discover(engine, workspace)]
 
     @app.post("/modules", status_code=201)
     async def create_module(
@@ -845,69 +790,7 @@ def create_app(deps: HostDeps) -> FastAPI:
         workspace (covers both scripts and flows) — a ref the engine doesn't
         have is a 422 before anything is inserted.
         """
-        engine = body.engine.lower()
-        adapter = _discovery_adapter(engine, body.engine_workspace)
-        try:
-            live_refs = {r.ref for r in await _engine_runnables(adapter, engine)}
-        finally:
-            await _close_adapter(adapter)
-        if body.runnable_ref not in live_refs:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"runnable {body.runnable_ref!r} not found in "
-                    f"workspace {body.engine_workspace or '<default>'}"
-                ),
-            )
-
-        # Module name defaults to the ref's last path segment.
-        name = body.name or body.runnable_ref.rsplit("/", 1)[-1]
-        if await _db(deps.db.get_module_by_name, name):
-            raise HTTPException(
-                status_code=409,
-                detail=f"module name {name!r} already exists — pass an explicit name",
-            )
-
-        # Composer auto-assign: first unused pool name, else "Composer #N".
-        composer = body.composer_name
-        if not composer:
-            # Reserve ARCHIVED personas too — an archived module keeps its
-            # composer name, so auto-assign must skip it or unarchiving would
-            # produce two live agents with the same name (registry by_name
-            # collision). include_archived=True keeps the pool honest.
-            rows = await _db(deps.db.list_modules, include_archived=True)
-            used = {r.get("composer_name") for r in rows}
-            composer = next(
-                (c for c in _COMPOSER_POOL if c not in used),
-                f"Composer #{len(rows) + 1}",
-            )
-
-        row = await _db(
-            deps.db.create_module,
-            name=name,
-            engine_adapter=engine,
-            runnable_ref=body.runnable_ref,
-            composer_name=composer,
-            compute_config=body.compute_config,
-            apply_zone=body.apply_zone,
-            secret_handle=body.secret_handle,
-            engine_workspace=body.engine_workspace,
-        )
-        # create_module is idempotent on name — if a same-named row landed in
-        # the race window since our check, we got THAT row back, not ours.
-        if row.get("runnable_ref") != body.runnable_ref or row.get("engine_adapter") != engine:
-            raise HTTPException(
-                status_code=409,
-                detail=f"module name {name!r} already exists — pass an explicit name",
-            )
-
-        # Register the agent live via the reload path (same as POST /admin/reload).
-        count = await asyncio.to_thread(deps.registry.reload)
-        deps.hub.broadcast({"type": "registry_reloaded", "data": {"agents": count}})
-
-        agent = deps.registry.get_by_module_id(row["id"])
-        status = await _module_status(row, agent is not None)
-        return serialize.module_summary(row, agent_loaded=agent is not None, status=status)
+        return await _summary(await _fleet.create(**body.model_dump()))
 
     @app.patch("/modules/{module_id}")
     async def patch_module(
@@ -920,59 +803,9 @@ def create_app(deps: HostDeps) -> FastAPI:
         Reloads the registry after the write so the change affects the agent's
         NEXT action (a new workspace/secret/compute builds a fresh agent).
         """
+        # exclude_unset keeps an EXPLICIT null, which clears a field.
         fields = body.model_dump(exclude_unset=True)
-        if not fields:
-            raise HTTPException(status_code=422, detail="no updatable fields in body")
-        # exclude_unset keeps an EXPLICIT null. That's the intended way to clear
-        # the nullable columns (engine_workspace, secret_handle) back to their
-        # defaults — but the other three map to NOT NULL columns, where a null
-        # would surface as a DB error (500). Reject it here as a clean 422.
-        null_violations = sorted(
-            k for k in ("composer_name", "compute_config", "apply_zone")
-            if k in fields and fields[k] is None
-        )
-        if null_violations:
-            raise HTTPException(
-                status_code=422,
-                detail=f"field(s) {null_violations} cannot be null",
-            )
-        row = await _db(deps.db.get_module, module_id)
-        if row is None:
-            raise HTTPException(status_code=404, detail="module not found")
-
-        updated = await _db(deps.db.update_module, module_id, **fields)
-        if updated is None:  # deleted between the read and the write
-            raise HTTPException(status_code=404, detail="module not found")
-
-        count = await asyncio.to_thread(deps.registry.reload)
-        deps.hub.broadcast({"type": "registry_reloaded", "data": {"agents": count}})
-
-        agent = deps.registry.get_by_module_id(module_id)
-        status = await _module_status(updated, agent is not None)
-        return serialize.module_summary(updated, agent_loaded=agent is not None, status=status)
-
-    async def _set_archived(module_id: int, archived: bool) -> dict:
-        """Shared archive/unarchive body: flip the flag, reload the registry so
-        the agent disappears (archive) or reappears (unarchive) live, return the
-        updated summary.
-
-        Note: archiving does NOT interrupt an in-flight diagnosis. A drain
-        worker that already resolved this module's agent before the reload
-        finishes its Watch->Diagnose->Propose; the resulting proposal is
-        harmless (Apply is still gated and the module is off the board), it just
-        materializes against an archived module. New failures are never routed
-        to an archived agent (it is absent from every registry index)."""
-        row = await _db(deps.db.get_module, module_id)
-        if row is None:
-            raise HTTPException(status_code=404, detail="module not found")
-        updated = await _db(deps.db.set_module_archived, module_id, archived)
-        if updated is None:  # deleted between the read and the write
-            raise HTTPException(status_code=404, detail="module not found")
-        count = await asyncio.to_thread(deps.registry.reload)
-        deps.hub.broadcast({"type": "registry_reloaded", "data": {"agents": count}})
-        agent = deps.registry.get_by_module_id(module_id)
-        status = await _module_status(updated, agent is not None)
-        return serialize.module_summary(updated, agent_loaded=agent is not None, status=status)
+        return await _summary(await _fleet.change(module_id, fields))
 
     @app.post("/modules/{module_id}/archive")
     async def archive_module(
@@ -983,7 +816,7 @@ def create_app(deps: HostDeps) -> FastAPI:
         goes DORMANT (the registry reload drops it — no watching, no failure
         processing, no LLM cost). Events/proposals/memory/snapshots are
         preserved; reversible via /unarchive. Idempotent."""
-        return await _set_archived(module_id, True)
+        return await _summary(await _fleet.archive(module_id))
 
     @app.post("/modules/{module_id}/unarchive")
     async def unarchive_module(
@@ -992,7 +825,7 @@ def create_app(deps: HostDeps) -> FastAPI:
     ):
         """Restore an archived Module: it returns to the board and its agent
         reloads live. Idempotent — unarchiving an active Module is a no-op."""
-        return await _set_archived(module_id, False)
+        return await _summary(await _fleet.restore(module_id))
 
     # ===================================================================== #
     # GLOBAL OPERATOR CONTEXT (U-20b) — one authored seed for the fleet
@@ -1026,9 +859,7 @@ def create_app(deps: HostDeps) -> FastAPI:
     async def reload_registry(
         _auth: None = Depends(_operator_auth),  # FIX C
     ):
-        count = await asyncio.to_thread(deps.registry.reload)
-        deps.hub.broadcast({"type": "registry_reloaded", "data": {"agents": count}})
-        return {"agents": count}
+        return {"agents": await _fleet.reload()}
 
     # ===================================================================== #
     # LIVE STREAM (§7) — WebSocket deltas
@@ -1048,6 +879,13 @@ def create_app(deps: HostDeps) -> FastAPI:
             deps.hub.unsubscribe(q)
 
     # ----- internal helpers (closures over deps) ------------------------- #
+    async def _summary(row: dict) -> dict:
+        """A Module as the cockpit's board shows it."""
+        loaded = deps.registry.get_by_module_id(row["id"]) is not None
+        return serialize.module_summary(
+            row, agent_loaded=loaded, status=await _module_status(row, loaded)
+        )
+
     async def _module_status(row: dict, agent_loaded: bool) -> str:
         """The status of ONE Module, probing for a pending proposal if needed.
 

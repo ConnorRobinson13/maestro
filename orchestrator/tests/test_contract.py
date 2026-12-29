@@ -83,14 +83,14 @@ def test_openapi_schema_matches_snapshot():
 def _broadcast_event_types_from_source() -> set[str]:
     """Collect every WS `type` literal from the host's broadcast call sites.
 
-    Regex over app.py + drainer.py: every emitted envelope (including the `/ws`
+    Regex over the host package: every emitted envelope (including the `/ws`
     handler's hard-coded `hello`) is a plain `{"type": "<literal>", ...}` dict
     literal with no f-strings/variables, so a source-level regex is a
     faithful, dependency-free way to enumerate the emitted event names.
     """
     pattern = re.compile(r'\{"type":\s*"([a-zA-Z_][a-zA-Z0-9_]*)"')
     names: set[str] = set()
-    for path in (_HOST_DIR / "app.py", _HOST_DIR / "drainer.py"):
+    for path in _HOST_DIR.glob("*.py"):
         names |= set(pattern.findall(path.read_text()))
     return names
 
@@ -100,7 +100,7 @@ def test_event_types_constant_matches_broadcast_call_sites():
     from_source = _broadcast_event_types_from_source()
     assert from_source == set(EVENT_TYPES), (
         "orchestrator/host/events.py's EVENT_TYPES frozenset drifted from the "
-        f"broadcast() call sites in app.py/drainer.py (source={sorted(from_source)}, "
+        f"broadcast() call sites in the host (source={sorted(from_source)}, "
         f"EVENT_TYPES={sorted(EVENT_TYPES)}) — {_DRIFT_HINT}."
     )
 
