@@ -193,8 +193,6 @@ export default function MaestroConsole() {
   // twice; scoped to a single proposal since only one is ever open at once.
   const [actionBusy, setActionBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [notifyRed, setNotifyRed] = useState(true);
-  const [confirmYellow, setConfirmYellow] = useState(true);
   // ---- settings drawer: operator token entry + live host info (U-12) ----
   // `tokenSet` mirrors whether a token currently lives in the client's
   // localStorage-backed store WITHOUT ever holding/rendering the token value
@@ -1220,12 +1218,6 @@ export default function MaestroConsole() {
                       )}
                     </>
                   )}
-                </div>
-              </Section>
-              <Section title="Governance preferences">
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <Toggle label="Notify me on red-zone flags" on={notifyRed} onClick={() => setNotifyRed((v) => !v)} />
-                  <Toggle label="Require reviewed check on yellow applies" on={confirmYellow} onClick={() => setConfirmYellow((v) => !v)} />
                 </div>
               </Section>
             </div>
@@ -2414,17 +2406,6 @@ function SettingRow({ label, children }: { label: string; children: React.ReactN
       <span style={{ fontSize: "var(--text-base)", color: "var(--ink-muted)" }}>{label}</span>
       {children}
     </div>
-  );
-}
-
-function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
-  return (
-    <HoverButton onClick={onClick} hoverStyle={{ borderColor: "var(--rule)" }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "14px", padding: "12px 13px", background: "var(--ground-sunken)", border: "1px solid var(--rule)", cursor: "pointer", font: "inherit", fontFamily: MONO, textAlign: "left" }}>
-      <span style={{ fontSize: "var(--text-base)", color: "var(--ink)" }}>{label}</span>
-      <span style={{ width: "34px", height: "18px", background: on ? "var(--ink)" : "var(--ink-faint)", flex: "none", padding: "2px", transition: "background 140ms" }}>
-        <span style={{ display: "block", width: "14px", height: "14px", background: "var(--ground-raised)", transform: on ? "translateX(16px)" : "translateX(0)", transition: "transform 140ms" }} />
-      </span>
-    </HoverButton>
   );
 }
 

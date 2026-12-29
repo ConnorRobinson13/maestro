@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Replaying a failure that is not dead or waiting to retry now returns a 409. (#6)
 - **A slow model no longer freezes the host.** Model and embedding calls run off
   the event loop, so the cockpit and the other workers keep going. (#7)
+- **Two settings switches that did nothing are gone.** "Notify me on red-zone
+  flags" and "Require reviewed check on yellow applies" were never wired up. The
+  reviewed check is still required on every yellow apply. (#8)
 
 ### Removed
 
