@@ -1,29 +1,96 @@
-/* Base styles for the Maestro operator console — ported from the design's
-   <helmet> block. Imported by MaestroConsole.tsx. */
+/* Tokens and base styles for the Maestro operator console.
+   Values come from the "Connor Robinson" design system: light ground, hairline
+   rules, square corners, no shadows. On this dashboard crimson (--bad) means
+   negative, failed or destructive; everything else that needs weight is ink. */
 
-@import url("https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap");
+@font-face { font-family: "ET Book"; src: url("/fonts/et-book-roman.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "ET Book"; src: url("/fonts/et-book-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "ET Book"; src: url("/fonts/et-book-bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-latin-variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/ibm-plex-mono-latin-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/ibm-plex-mono-latin-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/ibm-plex-mono-latin-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 
-.mc-root {
-  --mc-bg: #080809;
+:root {
+  color-scheme: light;
+
+  --ground: #faf9f7;
+  --ground-raised: #ffffff;
+  --ground-sunken: #f2f1ed;
+  --ink: #111113;
+  --ink-muted: #6b6e76;
+  --ink-faint: #9a9ca2;
+  --ink-inverse: #faf9f7;
+  --rule: #e4e3de;
+  --rule-strong: #c9c8c2;
+  --accent: #9e1b23;
+  --accent-hover: #7e1219;
+  --bad: var(--accent);
+  --good: #2da44e;
+  --warn: #bf8700;
+  --bad-dim: rgba(158, 27, 35, 0.08);
+  --good-dim: rgba(45, 164, 78, 0.10);
+  --scrim: rgba(17, 17, 19, 0.40);
+
+  --font-editorial: "ET Book", "EB Garamond", Palatino, "Palatino Linotype", Georgia, serif;
+  --font-display: "Fraunces", "ET Book", Georgia, serif;
+  --font-console: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display-axes: "opsz" 144, "SOFT" 0, "WONK" 0;
+
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+
+  --tracking-display: -0.02em;
+  --tracking-wide: 0.08em;
+  --tracking-console: 0.16em;
 }
-.mc-root ::selection { background: rgba(204, 41, 54, 0.3); }
-.mc-root *::-webkit-scrollbar { width: 10px; height: 10px; }
-.mc-root *::-webkit-scrollbar-thumb { background: #24242b; border-radius: 6px; border: 2px solid #080809; }
-.mc-root *::-webkit-scrollbar-track { background: transparent; }
-.mc-root input::placeholder,
-.mc-root textarea::placeholder { color: #58585e; }
 
-@keyframes mpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-@keyframes mslide { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+.mc-root { font-feature-settings: "kern", "liga"; }
+.mc-root ::selection { background: var(--ink); color: var(--ink-inverse); }
+.mc-root * { scrollbar-color: var(--rule-strong) transparent; }
+.mc-root input::placeholder,
+.mc-root textarea::placeholder { color: var(--ink-muted); }
+.mc-root :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mc-root :is(button, select) { transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), border-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1); }
+
+.mc-root input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  padding: 2px;
+  margin: 0;
+  background: var(--ground-raised) content-box;
+  border: 1px solid var(--ink-muted);
+}
+.mc-root input[type="checkbox"]:checked { background-color: var(--ink); border-color: var(--ink); }
+
+/* A square state mark before a word, coloured by --mark. */
+.mc-mark::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 0 0.15em;
+  vertical-align: 0.08em;
+  background: var(--mark, var(--ink-faint));
+}
 
 /* Ambient backdrop — a faint Conway's Game of Life canvas (see Backdrop.tsx),
-   red with white newborn cells, behind all content. Fixed at z-index 0 (content
-   is lifted above it via `<main>` z-index 1); low opacity keeps the dark UI
-   readable. Reduced-motion is handled in the component (single static frame). */
+   ink with crimson newborn cells, behind all content. Fixed at z-index 0
+   (content is lifted above it via `<main>` z-index 1). Reduced-motion is
+   handled in the component (single static frame). */
 .mc-life {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  opacity: 0.11;
+  opacity: 0.05;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-root *, .mc-root *::before { transition-duration: 0.01ms !important; }
 }

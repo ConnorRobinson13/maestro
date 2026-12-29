@@ -22,7 +22,7 @@
 import React from "react";
 import { srcLines } from "./viewmodel";
 
-const MONO = "'JetBrains Mono', monospace";
+const MONO = "var(--font-console)";
 
 export interface RichBlock {
   type: "code" | "text";
@@ -84,9 +84,7 @@ const BOLD_SPLIT = /(\*\*(?=\S)[^\n]{0,400}?\S\*\*)/;
 const ITALIC_SPLIT = /(\*(?=\S)[^*\n]*?\S\*)/;
 
 const codeStyle: React.CSSProperties = {
-  fontFamily: MONO, fontSize: "0.92em", background: "#1C1C22",
-  border: "1px solid #2A2A30", borderRadius: "4px", padding: "1px 5px",
-};
+  fontFamily: MONO, fontSize: "0.92em", background: "var(--ground-raised)", border: "1px solid var(--rule)", padding: "1px 5px" };
 
 /** Split `text` on `re` (one capture group), rendering matched tokens via
  * `onMatch` and recursing into plain runs via `onPlain`. */
@@ -135,7 +133,7 @@ export function inlineNodes(text: string, keyBase: string): React.ReactNode[] {
   return splitTokens(
     text, BOLD_SPLIT, keyBase,
     (tok, key) => (
-      <strong key={key} style={{ fontWeight: 600, color: "#EFEFEF" }}>
+      <strong key={key} style={{ fontWeight: 700, color: "var(--ink)" }}>
         {codeNodes(tok.slice(2, -2), `${key}-c`)}
       </strong>
     ),
@@ -151,9 +149,9 @@ const HEADING_RE = /^(#{1,6})\s+(.+)$/;
 function headingStyle(level: number): React.CSSProperties {
   return {
     margin: level <= 2 ? "10px 0 4px" : "7px 0 3px",
-    fontWeight: 600,
-    color: "#EFEFEF",
-    fontSize: level === 1 ? "16px" : level === 2 ? "14.5px" : "13px",
+    fontWeight: 700,
+    color: "var(--ink)",
+    fontSize: level === 1 ? "20px" : level === 2 ? "18px" : "17px",
     lineHeight: 1.3,
   };
 }
@@ -170,10 +168,7 @@ function textBlockNodes(body: string, keyBase: string): React.ReactNode[] {
     const { ordered, items } = list;
     list = null;
     const style: React.CSSProperties = {
-      margin: "4px 0", paddingLeft: "22px", display: "flex",
-      flexDirection: "column", gap: "3px",
-      listStyle: ordered ? "decimal" : "disc",
-    };
+      margin: "4px 0", paddingLeft: "22px", display: "flex", flexDirection: "column", gap: "3px", listStyle: ordered ? "decimal" : "disc" };
     const children = items.map((it, j) => <li key={j}>{inlineNodes(it, `${key}-${j}`)}</li>);
     out.push(React.createElement(ordered ? "ol" : "ul", { key, style }, children));
   };
@@ -218,10 +213,10 @@ function textBlockNodes(body: string, keyBase: string): React.ReactNode[] {
 function CodeBlock({ body }: { body: string }) {
   return (
     <pre
-      style={{ margin: "6px 0", padding: "10px 12px", background: "#0D0D0F", border: "1px solid #24242B", borderRadius: "7px", overflowX: "auto", maxHeight: "260px", overflowY: "auto" }}
+      style={{ margin: "6px 0", padding: "10px 12px", background: "var(--ground-raised)", border: "1px solid var(--rule-strong)", overflowX: "auto", maxHeight: "260px", overflowY: "auto" }}
     >
       {srcLines(body).map((l, i) => (
-        <div key={i} style={{ fontFamily: MONO, fontSize: "12px", lineHeight: 1.55, whiteSpace: "pre" }}>
+        <div key={i} style={{ fontFamily: MONO, fontSize: "var(--text-xs)", lineHeight: 1.55, whiteSpace: "pre" }}>
           {l.segs.length === 0 ? " " : l.segs.map((s, j) => (
             <span key={j} style={{ color: s.color }}>{s.v}</span>
           ))}
