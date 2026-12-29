@@ -283,8 +283,12 @@ def reschedule_failure(
         return cur.rowcount == 1
 
 
-def mark_dead(id: int, *, last_error: str, session: Session | None = None) -> bool:
+def mark_dead(
+    id: int, *, attempts: int, last_error: str, session: Session | None = None
+) -> bool:
     """Transition a row to status='dead' (retries exhausted).
+
+    `attempts` is the final count, the attempt that just failed included.
 
     Dead rows are surfaced via list_dead() / GET /dlq and can be replayed by
     an operator via replay_failure().
@@ -298,11 +302,12 @@ def mark_dead(id: int, *, last_error: str, session: Session | None = None) -> bo
             """
             UPDATE maestro.failure_queue
             SET status     = 'dead',
+                attempts   = %s,
                 last_error = %s,
                 updated_at = NOW()
             WHERE id = %s AND status = 'processing'
             """,
-            (last_error, id),
+            (attempts, last_error, id),
         )
         return cur.rowcount == 1
 
@@ -360,11 +365,23 @@ def queue_depth(*, session: Session | None = None) -> dict:
         return {r["status"]: int(r["n"]) for r in cur.fetchall()}
 
 
+class NotReplayable(Exception):
+    """The failure exists, but is still in line, being handled, or done."""
+
+    def __init__(self, id: int, status: str):
+        self.status = status
+        super().__init__(f"failure {id} is {status} — only a dead or failed one can be replayed")
+
+
 def replay_failure(id: int, *, session: Session | None = None) -> dict | None:
     """Reset a dead (or failed) row to status='pending' for re-processing.
 
     Resets attempts to 0, next_attempt_at to now(), and clears last_error so
     the drainer picks it up on the next claim cycle.
+
+    Any other row is left alone and raises `NotReplayable`: replaying one that is
+    'processing' would run two handlers for the same failure, and replaying a
+    'handled' one would propose the same fix again.
 
     Returns the updated row, or None if the id does not exist.
     """
@@ -377,12 +394,19 @@ def replay_failure(id: int, *, session: Session | None = None) -> dict | None:
                 next_attempt_at = NOW(),
                 last_error      = NULL,
                 updated_at      = NOW()
-            WHERE id = %s
+            WHERE id = %s AND status IN ('dead', 'failed')
             RETURNING *
             """,
             (id,),
         ).fetchone()
-        return dict(row) if row else None
+        if row:
+            return dict(row)
+        current = s.execute(
+            "SELECT status FROM maestro.failure_queue WHERE id = %s", (id,)
+        ).fetchone()
+        if current:
+            raise NotReplayable(id, current["status"])
+        return None
 
 
 # ── poll cursor ───────────────────────────────────────────────────────────────

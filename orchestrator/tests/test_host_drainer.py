@@ -85,8 +85,8 @@ class FakeDrainerFq:
         )
         return self._reschedule_return
 
-    def mark_dead(self, id: int, *, last_error: str) -> bool:
-        self.mark_dead_calls.append(dict(id=id, last_error=last_error))
+    def mark_dead(self, id: int, *, attempts: int, last_error: str) -> bool:
+        self.mark_dead_calls.append(dict(id=id, attempts=attempts, last_error=last_error))
         return self._mark_dead_return
 
     def max_stored_occurred_at(self, engine: str, *, workspace=None) -> str | None:
@@ -417,6 +417,7 @@ class TestDeadLetter:
 
         assert len(fq.mark_dead_calls) == 1, "Row must be dead-lettered at max_attempts"
         assert fq.mark_dead_calls[0]["id"] == 20
+        assert fq.mark_dead_calls[0]["attempts"] == 5, "the last attempt counts too (#6)"
         assert fq.reschedule_calls == [], "Dead-lettered row must NOT be rescheduled"
 
     async def test_max_attempts_broadcasts_failure_dead_lettered(self):

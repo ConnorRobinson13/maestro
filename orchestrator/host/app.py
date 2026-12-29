@@ -73,6 +73,7 @@ if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
 from maestro import schema_guard  # noqa: E402
+from maestro.db.failure_queue import NotReplayable  # noqa: E402
 from orchestrator.agents.prompts import GLOBAL_CONTEXT_MAX_CHARS  # noqa: E402
 from orchestrator.core import apply as apply_lifecycle  # noqa: E402
 
@@ -549,7 +550,10 @@ def create_app(deps: HostDeps) -> FastAPI:
         _auth: None = Depends(_operator_auth),  # FIX C
     ):
         """Reset a dead (or failed) row to pending so the drainer re-picks it."""
-        row = await _db(deps.fq.replay_failure, failure_id)
+        try:
+            row = await _db(deps.fq.replay_failure, failure_id)
+        except NotReplayable as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
         if row is None:
             raise HTTPException(status_code=404, detail="failure not found")
         deps.hub.broadcast({"type": "failure_replayed", "data": {"id": failure_id}})

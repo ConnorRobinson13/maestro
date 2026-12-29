@@ -115,7 +115,7 @@ _MIGRATED: dict[object, tuple[tuple, dict]] = {
     fq.claim_due_failures: ((), {}),
     fq.mark_handled: ((1,), {}),
     fq.reschedule_failure: ((1,), dict(attempts=1, next_attempt_at=_LATER, last_error="boom")),
-    fq.mark_dead: ((1,), dict(last_error="boom")),
+    fq.mark_dead: ((1,), dict(attempts=5, last_error="boom")),
     fq.reclaim_processing: ((), {}),
     fq.list_dead: ((), {}),
     fq.queue_depth: ((), {}),
@@ -301,7 +301,7 @@ _TRANSITIONS = {
         dict(attempts=2, next_attempt_at=_LATER, last_error="boom"),
         "'failed'",
     ),
-    "mark_dead": ((1,), dict(last_error="boom"), "'dead'"),
+    "mark_dead": ((1,), dict(attempts=5, last_error="boom"), "'dead'"),
 }
 
 
