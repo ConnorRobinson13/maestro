@@ -49,6 +49,7 @@ const NEW_SUMMARY: ModuleSummary = {
   runnable_ref: "u/team/charge_report",
   apply_zone: "green",
   agent_loaded: true,
+  pending_proposals: 0, pending_proposal_id: null,
   status: "green",
   compute: {},
   created_at: "2026-07-12T00:00:00Z",

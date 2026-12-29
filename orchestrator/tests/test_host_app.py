@@ -1471,15 +1471,21 @@ class TestFleetListingUnitOfWork:
 
         assert {m["id"]: m["status"] for m in body} == {1: "yellow", 2: "green"}
 
-    def test_a_module_whose_status_the_row_already_decides_costs_no_query(self):
-        """Offline and red are read off the row; probing them would be a query
-        whose answer is discarded."""
+    def test_the_board_says_what_is_pending_whatever_the_status(self):
         red = _make_module_row(module_id=1, name="red", apply_zone="red")
-        orphan = _make_module_row(module_id=2, name="orphan")  # no agent loaded
-        body, db = self._fleet([red, orphan], [_StubAgent(red)])
+        idle = _make_module_row(module_id=2, name="idle")
+        body, _ = self._fleet(
+            [red, idle],
+            [_StubAgent(red), _StubAgent(idle)],
+            proposal_rows=[
+                _ledger_proposal_row(pid=8, status="pending", module_id=1),
+                _ledger_proposal_row(pid=7, status="applied", module_id=2),
+            ],
+        )
 
-        assert [m["status"] for m in body] == ["red", "offline"]
-        assert [c[0] for c in db.session_calls] == ["list_modules"]
+        assert [
+            (m["status"], m["pending_proposals"], m["pending_proposal_id"]) for m in body
+        ] == [("red", 1, 8), ("green", 0, None)]
 
     def test_the_archived_listing_runs_in_the_same_one_scope(self):
         row = _make_module_row(module_id=1, name="gone")
@@ -1490,7 +1496,7 @@ class TestFleetListingUnitOfWork:
 
         assert [m["status"] for m in body] == ["offline"]
         assert db.sessions == ["session-1"]
-        assert [c[0] for c in db.session_calls] == ["list_archived_modules"]
+        assert [c[0] for c in db.session_calls] == ["list_archived_modules", "list_proposals"]
 
 
 class TestReadSurface:

@@ -45,6 +45,7 @@ const moduleSummary: ModuleSummary = {
   runnable_ref: "f/ironman/news",
   apply_zone: "yellow",
   agent_loaded: true,
+  pending_proposals: 1, pending_proposal_id: 3001,
   status: "red",
   compute: {},
   created_at: iso(-1_000_000_000),
@@ -183,10 +184,8 @@ describe("adaptModuleSummary", () => {
     expect(mod.applyZone).toBe("yellow");
     expect(mod.status).toBe("red");
     expect(mod.agentLoaded).toBe(true);
-    // ModuleSummary carries no proposal-count fields — summary-level mapping
-    // is necessarily a placeholder until ModuleDetail is available.
-    expect(mod.pending).toBe(0);
-    expect(mod.prop).toBeNull();
+    expect(mod.pending).toBe(1);
+    expect(mod.prop).toBe("P-3001");
     expect(typeof mod.last).toBe("string");
     expect(mod.updated).not.toBe("");
   });
@@ -208,8 +207,11 @@ describe("adaptModuleSummary", () => {
 });
 
 describe("adaptModuleDetail", () => {
-  it("derives pending count + latest proposal id from recent_proposals", () => {
-    const { mod } = adaptModuleDetail(moduleDetail);
+  it("shows a pending proposal older than the ones in recent_proposals", () => {
+    const { mod } = adaptModuleDetail({
+      ...moduleDetail,
+      recent_proposals: [{ ...proposalRowPending, id: 3009, status: "applied" }],
+    });
     expect(mod.pending).toBe(1);
     expect(mod.prop).toBe("P-3001");
   });
@@ -218,16 +220,6 @@ describe("adaptModuleDetail", () => {
     const { mod } = adaptModuleDetail(moduleDetail);
     expect(mod.last).toBe(eventRowFailure.summary);
     expect(mod.updated).toBe(formatRelativeTime(eventRowFailure.created_at));
-  });
-
-  it("ignores non-pending proposals when counting", () => {
-    const detail: ModuleDetail = {
-      ...moduleDetail,
-      recent_proposals: [{ ...proposalRowPending, status: "applied" }],
-    };
-    const { mod } = adaptModuleDetail(detail);
-    expect(mod.pending).toBe(0);
-    expect(mod.prop).toBeNull();
   });
 
   it("maps recent_events through adaptEventRow, tagged with the adapted module id", () => {

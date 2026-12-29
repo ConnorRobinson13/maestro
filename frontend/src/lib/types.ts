@@ -44,6 +44,9 @@ export interface ModuleSummary {
   apply_zone: Zone | null;
   agent_loaded: boolean;
   status: ModuleStatus;
+  /** Proposals awaiting a decision, and the newest of them. */
+  pending_proposals: number;
+  pending_proposal_id: number | null;
   compute: Record<string, unknown>;
   created_at: string | null;
   updated_at: string | null;

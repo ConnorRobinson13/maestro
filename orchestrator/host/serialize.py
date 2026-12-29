@@ -42,8 +42,13 @@ def _jsonable(v: Any) -> Any:
     return v
 
 
-def module_summary(module: dict, *, agent_loaded: bool, status: str) -> dict:
-    """One Module + its agent for the Module-list / detail surface (§7)."""
+def module_summary(
+    module: dict, *, agent_loaded: bool, status: str, pending: list[dict]
+) -> dict:
+    """One Module + its agent for the Module-list / detail surface (§7).
+
+    `pending` is its proposals awaiting a decision, newest first.
+    """
     return {
         "id": module["id"],
         "name": module["name"],
@@ -54,6 +59,8 @@ def module_summary(module: dict, *, agent_loaded: bool, status: str) -> dict:
         "apply_zone": module.get("apply_zone"),
         "agent_loaded": agent_loaded,
         "status": status,  # green | yellow | red | offline (derived, see app.py)
+        "pending_proposals": len(pending),
+        "pending_proposal_id": pending[0]["id"] if pending else None,  # the newest
         "compute": _jsonable(module.get("compute_config") or {}),
         "created_at": _jsonable(module.get("created_at")),
         "updated_at": _jsonable(module.get("updated_at")),

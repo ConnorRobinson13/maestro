@@ -5,7 +5,7 @@
 > [`DESIGN.md`](./DESIGN.md). Keep this file short: if a line is no longer what someone needs to know on
 > arriving, delete it rather than appending below it.
 >
-> _Last updated: 2026-07-29_
+> _Last updated: 2026-12-29_
 
 ## Where we are
 
@@ -30,6 +30,15 @@ the loop can't close it unattended. Everything it depends on is already shipped.
 **Known blocker for that session:** these Windmill workers run in NATIVE_MODE and can't execute `python3`
 jobs, so a flow that must actually *run* needs worker tags fixed first. `docs/V1_ACCEPTANCE.md` §0.4 is
 the preflight that catches this before it strands the session.
+
+**Two decisions**, each waiting on Connor:
+
+- Flows can be onboarded, but the Windmill adapter only reads scripts
+  ([#28](https://github.com/ConnorRobinson13/maestro/issues/28)).
+- The chat's Allow invoke switch does nothing
+  ([#29](https://github.com/ConnorRobinson13/maestro/issues/29)).
+
+**On the next deploy**, run `python -m maestro.migrate`: `014` and `015` are new.
 
 ## Standing constraints
 
