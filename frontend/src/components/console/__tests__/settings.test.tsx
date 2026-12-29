@@ -282,6 +282,16 @@ describe("operator token — the client attaches it to the very next gated call"
   });
 });
 
+describe("no dead switches (#8)", () => {
+  it("offers no preference the host does not act on", async () => {
+    await openSettings();
+
+    await screen.findByText("Operator context");
+    expect(screen.queryByText("Notify me on red-zone flags")).not.toBeInTheDocument();
+    expect(screen.queryByText("Require reviewed check on yellow applies")).not.toBeInTheDocument();
+  });
+});
+
 describe("global operator context (U-20b)", () => {
   it("shows the fetched context in the editor with the server's cap", async () => {
     getGlobalContext.mockResolvedValue({ content: "Team glossary: digest = daily email.", max_chars: 4000 });
